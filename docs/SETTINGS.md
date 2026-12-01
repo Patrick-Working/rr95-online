@@ -60,6 +60,7 @@ the last column shows where. Open **Options** from the **Restroom**.
 |---|---|---|---|
 | `check_dialup` | `true`, `false` | `false` | The original game's dial-up check. |
 | `lan_address` | `auto`, or an IPv4 address of this PC | `auto` | The network adapter used for LAN races. `auto` picks one for you. |
+| `enhanced_netcode` | `true`, `false` | `false` | Online Mano-à-Mano through Oldkid.net Online Play: with `okplay.dll` beside rr95.exe the connection menu adds Oldkid.net Online (internet) and Oldkid.net LAN. `false` keeps the original netcode. |
 | `chat_f1` to `chat_f8` | Text, up to 59 characters | Not set | Quick chat lines for network races, set in the game. |
 
 ## [Player]

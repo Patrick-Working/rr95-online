@@ -94,6 +94,7 @@ const RRSchemaField rr_schema_fields[] = {
     {2, "rider_aggression", "RR95RiderAggression", RR_FIELD_CHOICE, 4, 0, 3, aggression_words, "none, calm, normal, mean"},
     FLAG(3, "check_dialup", "CheckDialup"),
     TEXT(3, "lan_address", "RR95LanAddress", 16, "auto, or this PC's IPv4 address to use for LAN races"),
+    FLAG(3, "enhanced_netcode", "RR95EnhancedNetcode"),
     TEXT(3, "chat_f1", "ChatF1", 60, NULL),
     TEXT(3, "chat_f2", "ChatF2", 60, NULL),
     TEXT(3, "chat_f3", "ChatF3", 60, NULL),

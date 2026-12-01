@@ -4,6 +4,7 @@
 #include <windows.h>
 
 #include "lan_adapter.h"
+#include "okplay.h"
 #include "../compat/lan_adapter_bridge.h"
 #include "../settings/settings_schema.h"
 
@@ -271,6 +272,7 @@ bool rr95_lan_startup(RRSettings *settings)
 unsigned long rr95_lan_local_address(const void *host)
 {
     const struct hostent *entry = host;
+    if (rr95_okplay_routing()) return rr95_okplay_my_address();   /* (Oldkid.net Online/LAN: okplay's address) */
     if (loopback) return htonl(rr95_lan_loopback_address(loopback, false));
     refresh();
     const RR95LanAdapter *adapter = rr95_lan_preferred(cache, cache_count, forced);
@@ -325,6 +327,7 @@ int rr95_lan_broadcast(int udp, const void *packet, int length, unsigned short p
     RR95LanTarget targets[RR95_LAN_MAX_ADAPTERS];
     int sent = 0;
     if (!udp || !packet || length <= 0 || length > (int)sizeof copy) return 0;
+    if (rr95_okplay_routing()) return 0;   /* (the game's own broadcast: okplay makes it the room's advert) */
     memcpy(copy, packet, (size_t)length);
     if (loopback) return loopback_announce(copy, length, port);
     refresh();
@@ -363,6 +366,10 @@ void rr95_lan_join_address(int udp, void *join, const void *host)
     const struct sockaddr_in *peer = host;
     DWORD best = 0;
     if (!udp || !join || !peer || !peer->sin_addr.s_addr) return;
+    if (rr95_okplay_routing()) {   /* (okplay's address, the one the host's okplay knows us by) */
+        rr95_lan_stamp(join, 8, ntohl(rr95_okplay_my_address()));
+        return;
+    }
     if (loopback) {
         rr95_lan_stamp(join, 8, rr95_lan_loopback_address(loopback, false));
         return;

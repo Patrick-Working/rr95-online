@@ -1,3 +1,4 @@
+#include "../features/okplay.h"
 #include "display_options.h"
 #include "display_strings.h"
 #include "../compat/display_menu_bridge.h"
@@ -499,6 +500,8 @@ static char *look_text(uint32_t id)
 
 char *rr95_display_menu_text(uint32_t id)
 {
+    const char *okplay = rr95_okplay_menu_text(id);   /* Oldkid.net Online / LAN (brand names, every language) */
+    if (okplay) return (char *)okplay;
     if (id >= LABEL_SKY && id <= LABEL_LOOK_LAST) return look_text(id);
     if (id == LABEL_COURSE_MAP) return rr_display_text(RR_TEXT_COURSE_MAP);
     if (id == HELP_COURSE_MAP) return *error_text ? error_text : rr_display_text(RR_TEXT_COURSE_MAP_HELP);

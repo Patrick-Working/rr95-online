@@ -1,3 +1,4 @@
+#include "../features/okplay.h"
 #include "shim.h"
 #include "../features/ps1_engines.h"
 #include "../features/siren_3do.h"
@@ -487,6 +488,10 @@ bool shim_startup(const ShimConfig *config)
     }
     if (!rr95_lan_startup(g_shim.settings)) {
         shim_log("cannot load LAN adapter settings");
+        return false;
+    }
+    if (!rr95_okplay_startup(g_shim.settings)) {
+        shim_log("cannot load enhanced netcode settings");
         return false;
     }
     rr_display_override(&g_shim.display, &config->display_overrides, config->display_override_mask);

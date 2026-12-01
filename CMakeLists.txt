@@ -146,7 +146,7 @@ add_library(rr95_shim OBJECT
     src/features/build_info.c src/features/save_slots.c src/features/panel_kit.c src/features/panel_input.c src/features/save_screen.c src/features/grudges.c src/features/grudge_sheet.c
     src/features/rider_livery.c src/features/rider_colors.c src/features/rider_colors_race.c src/features/rider_colors_screen.c
     src/features/achievements.c src/features/achievements_race.c src/features/achievements_runtime.c src/features/achievements_screen.c
-    src/features/lan_adapter.c src/features/lan_lobby.c src/features/lan_lobby_screen.c src/features/course_map.c
+    src/features/lan_adapter.c src/features/lan_lobby.c src/features/lan_lobby_screen.c src/features/okplay.c src/features/okplay_net.c src/features/course_map.c
     src/features/course_map_layer.c
 )
 target_link_libraries(rr95_shim PRIVATE rr95_api SDL3::SDL3)

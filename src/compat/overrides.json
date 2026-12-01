@@ -1200,8 +1200,9 @@
       ]
     },
     "OpenDialogWindow": {
-      "headers": ["lan_adapter_bridge.h"],
+      "headers": ["lan_adapter_bridge.h", "okplay_bridge.h"],
       "edits": [
+        {"old": "g_nNetworkTransport = nTransport + LOBBY_TRANSPORT_BASE;", "new": "g_nNetworkTransport = rr95_okplay_pick(nTransport) + LOBBY_TRANSPORT_BASE;", "count": 1},
         {"old": "InitializeNetworkClient(0, (const union PeerAddress *)&g_SelectedHostEntry);", "new": "rr95_lan_join_address(g_nNetworkTransport == SESSION_UDP, &join, &g_SelectedHostEntry); InitializeNetworkClient(0, (const union PeerAddress *)&g_SelectedHostEntry);", "count": 1}
       ]
     },
@@ -1230,15 +1231,21 @@
       ]
     },
     "LobbyOpenHostTransportPopup": {
-      "headers": ["lan_lobby_bridge.h"],
+      "headers": ["lan_lobby_bridge.h", "okplay_bridge.h"],
       "edits": [
-        {"old": "ArrangeDialogControls(4, g_popupHostTransport,", "new": "rr95_lan_transport_choices(&g_popupHostTransport[1].bEnabled, &g_popupHostTransport[3].bEnabled, &g_nNetworkTransport); ArrangeDialogControls(4, g_popupHostTransport,", "count": 1}
+        {"old": "ArrangeDialogControls(4, g_popupHostTransport, g_nNetworkTransport - LOBBY_TRANSPORT_BASE);", "new": "rr95_lan_transport_choices(&g_popupHostTransport[1].bEnabled, &g_popupHostTransport[3].bEnabled, &g_nNetworkTransport); ArrangeDialogControls(rr95_okplay_menu_rows(), (MenuControl *)rr95_okplay_popup(g_popupHostTransport, 1), rr95_okplay_focus(g_nNetworkTransport - LOBBY_TRANSPORT_BASE));", "count": 1}
+      ]
+    },
+    "SelectHostTransport": {
+      "headers": ["okplay_bridge.h"],
+      "edits": [
+        {"old": "g_nNetworkTransport = nTransport + LOBBY_TRANSPORT_BASE;", "new": "g_nNetworkTransport = rr95_okplay_pick(nTransport) + LOBBY_TRANSPORT_BASE;", "count": 1}
       ]
     },
     "LobbyOpenJoinTransportPopup": {
-      "headers": ["lan_lobby_bridge.h"],
+      "headers": ["lan_lobby_bridge.h", "okplay_bridge.h"],
       "edits": [
-        {"old": "ArrangeDialogControls(4, g_popupJoinTransport,", "new": "rr95_lan_transport_choices(&g_popupJoinTransport[1].bEnabled, &g_popupJoinTransport[3].bEnabled, &g_nNetworkTransport); ArrangeDialogControls(4, g_popupJoinTransport,", "count": 1}
+        {"old": "ArrangeDialogControls(4, g_popupJoinTransport, g_nNetworkTransport - LOBBY_TRANSPORT_BASE);", "new": "rr95_lan_transport_choices(&g_popupJoinTransport[1].bEnabled, &g_popupJoinTransport[3].bEnabled, &g_nNetworkTransport); ArrangeDialogControls(rr95_okplay_menu_rows(), (MenuControl *)rr95_okplay_popup(g_popupJoinTransport, 0), rr95_okplay_focus(g_nNetworkTransport - LOBBY_TRANSPORT_BASE));", "count": 1}
       ]
     },
     "ShowRosterDialog": {

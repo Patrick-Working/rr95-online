@@ -1,0 +1,162 @@
+#include "okplay_game.h"   /* (winsock2.h before windows.h) */
+#include <windows.h>
+#include <string.h>
+#include "okplay.h"
+#include "../settings/feature_flags.h"
+#include "../shim/shim.h"
+#include "MENU.H"
+
+void shim_log(const char *format, ...);
+
+static RRSettings *store;
+static bool enabled;
+static HMODULE dll;
+static okplay_winsock_table table;
+static volatile LONG mode;          /* OKPLAY_MODE_* the menu picked last, 0 = none yet */
+static int last_row = 2;            /* the menu opens on the last pick (TCP/IP the first time) */
+
+static void (*api_ingame)(int);
+static void (*api_mode)(int);
+static uint32_t (*api_address)(void);
+static int (*api_host_pending)(void);
+static void (*api_host_password)(const char *);
+static int (*api_take)(char *, int, char *, int);
+static void (*api_answer)(int, int);
+
+#define GET(var, name) (*(FARPROC *)&(var) = GetProcAddress(dll, name))
+
+/* until rr95 asks okplay's questions in its own panels: a hosted game is open, notices go to the log */
+static DWORD WINAPI okplay_watch(LPVOID arg)
+{
+    (void)arg;
+    for (;;) {
+        char a[64], b[64];
+        if (api_host_pending()) {
+            shim_log("okplay: hosting - an open game (no password)");
+            api_host_password(NULL);
+        }
+        int kind = api_take(a, sizeof a, b, sizeof b);
+        if (kind) {
+            shim_log("okplay: notice %d (%s %s)", kind, a, b);
+            api_answer(kind, 0);
+        }
+        Sleep(100);
+    }
+    return 0;
+}
+
+static bool load(void)
+{
+    char path[MAX_PATH];
+    int (*version)(void) = NULL;
+    int (*winsock)(okplay_winsock_table *) = NULL;
+    DWORD length;
+    if (dll) return true;
+    length = GetModuleFileNameA(NULL, path, sizeof path);
+    if (!length || length >= sizeof path) return false;
+    char *slash = strrchr(path, '\\');
+    if (!slash || (size_t)(slash - path) + sizeof "okplay.dll" >= sizeof path) return false;
+    strcpy(slash + 1, "okplay.dll");
+    dll = LoadLibraryExA(path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);   /* (not LoadLibraryA: rr95's shim loads that as resources) */
+    if (!dll) {
+        shim_log("okplay: enhanced netcode is on but okplay.dll is not beside rr95.exe - original netcode");
+        return false;
+    }
+    GET(version, "okplay_api_version");
+    GET(winsock, "okplay_winsock");
+    GET(api_ingame, "okplay_set_ui_ingame");
+    GET(api_mode, "okplay_set_mode");
+    GET(api_address, "okplay_my_address");
+    GET(api_host_pending, "okplay_host_password_pending");
+    GET(api_host_password, "okplay_host_password");
+    GET(api_take, "okplay_ui_take");
+    GET(api_answer, "okplay_ui_answer");
+    memset(&table, 0, sizeof table);
+    table.size = sizeof table;
+    if (!version || version() < 1 || !winsock || !winsock(&table) || !api_ingame || !api_mode || !api_address ||
+        !api_host_pending || !api_host_password || !api_take || !api_answer) {
+        shim_log("okplay: okplay.dll has no game API v1 - original netcode");
+        FreeLibrary(dll);
+        dll = NULL;
+        return false;
+    }
+    api_ingame(1);   /* okplay opens no window: rr95 shows what it has to say */
+    CloseHandle(CreateThread(NULL, 0, okplay_watch, NULL, 0, NULL));
+    shim_log("okplay: okplay.dll loaded (game API v%d) - Oldkid.net Online and LAN in the connection menu", version());
+    return true;
+}
+
+bool rr95_okplay_startup(RRSettings *settings)
+{
+    store = settings;
+    enabled = false;
+    if (!rr_feature_flag_load(settings, "RR95EnhancedNetcode", &enabled)) return false;
+    if (enabled) load();
+    return true;
+}
+
+bool rr95_okplay_enabled(void) { return enabled; }
+
+bool rr95_okplay_select(bool value)
+{
+    if (!rr_feature_flag_save(store, "RR95EnhancedNetcode", value)) return false;
+    enabled = value;
+    if (value) load();
+    shim_log("okplay: enhanced netcode %s%s", value ? "on" : "off", !value && dll ? " (after a restart)" : "");
+    return true;
+}
+
+bool rr95_okplay_loaded(void) { return dll != NULL; }
+
+bool rr95_okplay_routing(void) { return dll && (mode == OKPLAY_MODE_ONLINE || mode == OKPLAY_MODE_LAN); }
+
+const okplay_winsock_table *rr95_okplay_winsock(void) { return dll ? &table : NULL; }
+
+uint32_t rr95_okplay_my_address(void) { return dll ? api_address() : 0; }
+
+int rr95_okplay_menu_rows(void) { return dll ? 6 : 4; }
+
+static MenuControl host_rows[6], join_rows[6];
+
+void *rr95_okplay_popup(void *base, int host)
+{
+    MenuControl *row = host ? host_rows : join_rows;
+    if (!dll) return base;
+    memcpy(row, base, 4 * sizeof *row);   /* header, Modem, TCP/IP, IPX as the game (and rr95) set them up */
+    /* the level popup's 5-row layout: rows 36 apart from y 126; up/down wrap */
+    for (int i = 0; i <= 5; ++i) {
+        if (i >= 4) {
+            row[i] = row[2];   /* (TCP/IP's look and callback) */
+            row[i].nNextScreen = i;
+            row[i].dwCtrlId = i == RR95_OKPLAY_ROW_ONLINE ? RR95_OKPLAY_LABEL_ONLINE : RR95_OKPLAY_LABEL_LAN;
+            row[i].bEnabled = 1;
+        }
+        row[i].hWnd = 0;
+        if (!i) continue;
+        row[i].nY = 126 + (i - 1) * 36;
+        BYTE up = (BYTE)(i == 1 ? 5 : i - 1), down = (BYTE)(i == 5 ? 1 : i + 1);
+        row[i].abNav[0] = row[i].abNav[1] = (BYTE)i;
+        row[i].abNav[2] = row[i].abNav[5] = up;
+        row[i].abNav[3] = row[i].abNav[4] = down;
+    }
+    return row;
+}
+
+int rr95_okplay_focus(int transport_row)
+{
+    if (!dll) return transport_row;
+    return mode == OKPLAY_MODE_ONLINE ? RR95_OKPLAY_ROW_ONLINE : mode == OKPLAY_MODE_LAN ? RR95_OKPLAY_ROW_LAN : last_row;
+}
+
+int rr95_okplay_pick(int row)
+{
+    if (!dll) return row;
+    int picked = row == RR95_OKPLAY_ROW_ONLINE ? OKPLAY_MODE_ONLINE : row == RR95_OKPLAY_ROW_LAN ? OKPLAY_MODE_LAN
+                                                                                               : OKPLAY_MODE_ORIGINAL;
+    InterlockedExchange(&mode, picked);
+    api_mode(picked);
+    if (picked == OKPLAY_MODE_ORIGINAL) last_row = row;
+    shim_log("okplay: connection menu - %s", picked == OKPLAY_MODE_ONLINE ? "Oldkid.net Online" :
+             picked == OKPLAY_MODE_LAN ? "Oldkid.net LAN" : "the game's own");
+    return picked == OKPLAY_MODE_ORIGINAL ? row : 2;   /* the Oldkid.net rows run over the game's TCP/IP */
+}

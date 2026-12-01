@@ -24,6 +24,11 @@ void shim_log(const char *format, ...)
     va_end(args);
 }
 
+/* enhanced netcode (src/features/okplay.c) stand-ins: Oldkid.net Online/LAN picked or not, and okplay's address */
+static bool okplay_routing;
+bool rr95_okplay_routing(void) { return okplay_routing; }
+uint32_t rr95_okplay_my_address(void) { return htonl(IP(10, 77, 1, 2)); }
+
 static RR95LanAdapter adapter(uint32_t address, int bits, uint32_t index, uint32_t metric, bool gateway, bool physical)
 {
     RR95LanAdapter value = {address, MASK(bits), index, metric, gateway, physical};
@@ -328,6 +333,23 @@ static void test_loopback(void)
     CHECK(rr95_lan_bind_address() == htonl(INADDR_ANY));
 }
 
+/* with Oldkid.net Online or LAN picked, rr95's adapter choice steps aside: okplay's address, the game's own broadcast */
+static void test_okplay_steps_aside(void)
+{
+    unsigned char packet[57] = {0}, join[19] = {0};
+    struct sockaddr_in host = {0};
+    host.sin_family = AF_INET;
+    host.sin_addr.s_addr = htonl(IP(10, 200, 3, 4));
+    okplay_routing = true;
+    CHECK(rr95_lan_local_address(NULL) == htonl(IP(10, 77, 1, 2)));
+    CHECK(rr95_lan_broadcast(1, packet, sizeof packet, htons(6995)) == 0);
+    rr95_lan_join_address(1, join, &host);
+    uint32_t stamped;
+    memcpy(&stamped, join + 4, 4);
+    CHECK(stamped == htonl(IP(10, 77, 1, 2)));
+    okplay_routing = false;
+}
+
 static void test_private_objects(void)
 {
     char name[64];
@@ -362,6 +384,7 @@ int main(int argc, char **argv)
     test_setting(argc > 1 ? argv[1] : "lan-adapter-test.ini");
     test_loopback();
     test_private_objects();
+    test_okplay_steps_aside();
     test_this_machine();
     if (failures) {
         fprintf(stderr, "%d LAN adapter checks failed\n", failures);

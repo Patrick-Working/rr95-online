@@ -423,6 +423,7 @@ static void test_friendly_round_trip(const char *directory)
         {"ChatState", RR_SETTING_BINARY, &one, 1},
         {"CheckDialup", RR_SETTING_BINARY, &one, 1},
         {"RR95LanAddress", RR_SETTING_STRING, "192.168.50.23", 14},
+        {"RR95EnhancedNetcode", RR_SETTING_BINARY, &one, 1},
         {"VideoMode", RR_SETTING_UINT32, video, 4},
         {"Group", RR_SETTING_UINT32, group, 4},
         {"Track", RR_SETTING_UINT32, track, 4},
