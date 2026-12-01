@@ -234,3 +234,11 @@ bool rr95_okplay_notice(const char *text)
 {
     return rr95_okplay_routing() && rr95_lan_notice(text);
 }
+
+const char *rr95_okplay_mode_name(void)
+{
+    if (!rr95_okplay_routing()) return NULL;
+    return rr95_okplay_menu_text(mode == OKPLAY_MODE_ONLINE ? RR95_OKPLAY_LABEL_ONLINE : RR95_OKPLAY_LABEL_LAN);
+}
+
+bool rr95_okplay_online(void) { return rr95_okplay_routing() && mode == OKPLAY_MODE_ONLINE; }

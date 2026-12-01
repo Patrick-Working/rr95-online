@@ -38,6 +38,8 @@ bool rr95_okplay_locked(uint32_t address); /* a room okplay lists at that addres
 int rr95_okplay_join_status(uint32_t address);   /* after a join password: 0 waiting, 1 let in, -1 turned away */
 void rr95_okplay_join_password(uint32_t address, const char *typed);   /* NULL = give up joining it */
 bool rr95_okplay_notice(const char *text); /* the game's own error message, shown in rr95's panel in okplay modes */
+const char *rr95_okplay_mode_name(void);   /* "Oldkid.net Online" / "Oldkid.net LAN" while one is on, else NULL */
+bool rr95_okplay_online(void);             /* Oldkid.net Online is on (races come from the internet, not the network) */
 static inline const char *rr95_okplay_menu_text(uint32_t id)   /* the two rows' labels (brand names), NULL for others */
 {
     return id == RR95_OKPLAY_LABEL_ONLINE ? "Oldkid.net Online" : id == RR95_OKPLAY_LABEL_LAN ? "Oldkid.net LAN" : NULL;

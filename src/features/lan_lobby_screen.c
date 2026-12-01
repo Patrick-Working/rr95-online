@@ -58,6 +58,7 @@ static struct {
     uint64_t keys_quiet_until;       /* the key that closed the password panel must not also answer the message */
     uint32_t checking;               /* a join password is with the host: the message waits for its answer */
     uint64_t check_started;
+    int notice_floor;                /* the list's footer line: the banner's bottom edge (0: the screen's) */
     RosterNode **roster;
     Hit hits[MAX_HITS];
     int hit_count, pressed_kind, pressed_value;
@@ -405,7 +406,8 @@ static void draw_list(void)
     fill_rounded(px, py, pw, ph, U(10), 0xfa0d0d11u);
     stroke_rounded(px, py, pw, ph, U(10), rr95_at_least_one(U(1)), 0xff34343cu);
     char title[256];
-    snprintf(title, sizeof title, locale(412), locale(state.transport));
+    const char *mode = rr95_okplay_mode_name();   /* (an Oldkid.net mode: its name, not "TCP/IP") */
+    snprintf(title, sizeof title, locale(412), mode ? mode : locale(state.transport));
     text(title, px + inner, py + U(6), px + pw - inner, py + U(46), FONT_BOLD, U(24), YELLOW,
          DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     fill_rect(px + inner, py + U(50), px + pw - inner, py + U(50) + rr95_at_least_one(U(1)), 0xff2c2c34u);
@@ -422,11 +424,12 @@ static void draw_list(void)
         text(locale(column_text[c]), edges[c] + cell, head, edges[c + 1] - cell, head + U(24), FONT_BOLD, U(16), DIM,
              column_align[c] | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     int footer = py + ph - U(40), row_h = U(32), top = head + U(28);
+    state.notice_floor = footer - U(10);   /* (okplay's banner sits above the key hints) */
     fill_rect(px + inner, footer, px + pw - inner, footer + rr95_at_least_one(U(1)), 0xff2c2c34u);
     int hy = footer + U(9), hw = hints(0, hy, false);
     hints(px + (pw - hw) / 2, hy, true);
     if (!state.list.count) {
-        text(rr_display_text(RR_TEXT_LAN_SEARCHING), x0, top, x1, footer - U(8), FONT_REGULAR, U(19), DIM,
+        text(rr95_okplay_online() ? "Looking for races online..." : rr_display_text(RR_TEXT_LAN_SEARCHING), x0, top, x1, footer - U(8), FONT_REGULAR, U(19), DIM,
              DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         return;
     }
@@ -517,7 +520,7 @@ static void draw_notice(void)
     int w = U(420), pad = U(14), px = U(17);
     if (w > canvas_width - U(20)) w = canvas_width - U(20);
     int body_h = text_height(state.notice, w - 2 * pad, FONT_REGULAR, px), h = body_h + 2 * pad;
-    int x = (canvas_width - w) / 2, y = canvas_height - h - U(18);
+    int x = (canvas_width - w) / 2, y = state.notice_floor > h ? state.notice_floor - h : canvas_height - h - U(18);
     fill_rounded(x, y, w, h, U(8), 0xf2201810u);
     stroke_rounded(x, y, w, h, U(8), rr95_at_least_one(U(1.5)), YELLOW);
     text(state.notice, x + pad, y + pad, x + w - pad, y + pad + body_h, FONT_REGULAR, px, WHITE, DT_CENTER | DT_WORDBREAK);
