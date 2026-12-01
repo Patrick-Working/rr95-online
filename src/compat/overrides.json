@@ -1236,6 +1236,24 @@
         {"old": "ArrangeDialogControls(4, g_popupHostTransport, g_nNetworkTransport - LOBBY_TRANSPORT_BASE);", "new": "rr95_lan_transport_choices(&g_popupHostTransport[1].bEnabled, &g_popupHostTransport[3].bEnabled, &g_nNetworkTransport); ArrangeDialogControls(rr95_okplay_menu_rows(), (MenuControl *)rr95_okplay_popup(g_popupHostTransport, 1), rr95_okplay_focus(g_nNetworkTransport - LOBBY_TRANSPORT_BASE));", "count": 1}
       ]
     },
+    "ApplyRemoteRacerPrediction": {
+      "headers": ["net_fixes_bridge.h"],
+      "edits": [
+        {"old": "pPrediction = PredictRemoteRacerState(pBike->bSlot, g_dwFrameCounter);", "new": "pPrediction = PredictRemoteRacerState(pBike->bSlot, rr95_net_step(pBike->bSlot, g_dwFrameCounter)); rr95_net_pose(pBike->bSlot, pPrediction, g_dwFrameCounter, pBike->nRacerKind != -1);", "count": 1}
+      ]
+    },
+    "HandleGameplayFrame": {
+      "headers": ["net_fixes_bridge.h"],
+      "edits": [
+        {"old": "ProcessNetworkInput((signed char)pDest->bRacer, &sample);", "new": "rr95_net_stage_in((signed char)pDest->bRacer, &g_dwNetworkSampleStage); ProcessNetworkInput((signed char)pDest->bRacer, &sample); rr95_net_stage_out((signed char)pDest->bRacer, &g_dwNetworkSampleStage, (int)sample.dwFrame, sample.anValues[3], g_dwFrameCounter);", "count": 1}
+      ]
+    },
+    "BroadcastPositionUpdates": {
+      "headers": ["net_fixes_bridge.h"],
+      "edits": [
+        {"old": "(g_dwFrameCounter & 3) == 1)", "new": "(g_dwFrameCounter & 3) == rr95_net_owner_step())", "count": 1}
+      ]
+    },
     "SelectHostTransport": {
       "headers": ["okplay_bridge.h"],
       "edits": [

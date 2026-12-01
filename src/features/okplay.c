@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "okplay.h"
+#include "net_fixes.h"
 #include "../settings/feature_flags.h"
 #include "../shim/shim.h"
 #include "MENU.H"
@@ -27,6 +28,10 @@ static void (*api_answer)(int, int);
 static int (*api_room)(uint32_t, okplay_room *);
 static void (*api_join_password)(uint32_t, const char *);
 static int (*api_join_status)(uint32_t);
+static int (*api_rr_fixes)(void);   /* (the netcode fixes: optional - an okplay.dll without them races as the original) */
+static void (*api_rr_report)(int, int32_t, int32_t, uint32_t);
+static uint32_t (*api_rr_pre)(int, uint32_t);
+static void (*api_rr_post)(int, int32_t *, uint32_t, int);
 static char host_password[32];   /* typed when the player picked Oldkid.net to host; given when okplay asks */
 
 #define GET(var, name) (*(FARPROC *)&(var) = GetProcAddress(dll, name))
@@ -79,6 +84,11 @@ static bool load(void)
     GET(api_room, "okplay_room_info");
     GET(api_join_password, "okplay_join_password");
     GET(api_join_status, "okplay_join_status");
+    GET(api_rr_fixes, "okplay_rr_fixes");
+    GET(api_rr_report, "okplay_rr_report");
+    GET(api_rr_pre, "okplay_rr_pre");
+    GET(api_rr_post, "okplay_rr_post");
+    if (!api_rr_fixes || !api_rr_report || !api_rr_pre || !api_rr_post) api_rr_fixes = NULL;
     memset(&table, 0, sizeof table);
     table.size = sizeof table;
     if (!version || version() < 1 || !winsock || !winsock(&table) || !api_ingame || !api_mode || !api_address ||
@@ -89,6 +99,8 @@ static bool load(void)
         return false;
     }
     api_ingame(1);   /* okplay opens no window: rr95 shows what it has to say */
+    if (api_rr_fixes) shim_log("okplay: netcode fixes on (okplay.ini rr_* keys; rr95 applies %#x itself)", api_rr_fixes());
+    else shim_log("okplay: this okplay.dll has no netcode fixes - the game's own prediction");
     CloseHandle(CreateThread(NULL, 0, okplay_watch, NULL, 0, NULL));
     shim_log("okplay: okplay.dll loaded (game API v%d) - Oldkid.net Online and LAN in the connection menu", version());
     return true;
@@ -242,3 +254,18 @@ const char *rr95_okplay_mode_name(void)
 }
 
 bool rr95_okplay_online(void) { return rr95_okplay_routing() && mode == OKPLAY_MODE_ONLINE; }
+
+/* the netcode fixes (net_fixes.c): okplay keeps the maths and the settings, rr95 calls them at the game's hook points */
+int rr95_okplay_rr_fixes(void) { return dll && api_rr_fixes ? api_rr_fixes() : -1; }
+
+void rr95_okplay_rr_report(int rider, int32_t step, int32_t height, uint32_t now)
+{
+    if (dll && api_rr_fixes) api_rr_report(rider, step, height, now);
+}
+
+uint32_t rr95_okplay_rr_pre(int rider, uint32_t now) { return dll && api_rr_fixes ? api_rr_pre(rider, now) : now; }
+
+void rr95_okplay_rr_post(int rider, int32_t *pose, uint32_t now, int ai)
+{
+    if (dll && api_rr_fixes) api_rr_post(rider, pose, now, ai);
+}
