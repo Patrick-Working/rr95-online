@@ -9,7 +9,10 @@
  *     game's three-report history (the game shares one count between all riders and mixes their reports up)
  *   the host's resend of who runs which AI biker: on the steps its resend actually runs on (the game's never runs) */
 #include <stdint.h>
+#include <stdlib.h>
 #include "net_fixes.h"
+
+void shim_log(const char *format, ...);
 
 #define RIDERS 16
 
@@ -22,9 +25,82 @@ int rr95_net_step(int rider, unsigned long frame)
     return (int)rr95_okplay_rr_pre(rider, (uint32_t)frame);
 }
 
+/* RR95_NET_METRIC=1 (a test aid): how often each remote rider's drawn position jumps, counted as okplay's replay
+ * simulator counts it - the move per step (across + along + height, in the game's own units) changing by more than
+ * 200 units from one drawn step to the next - logged every 30 s of a race, so original and enhanced netcode can be
+ * compared under the same lag (okplay.ini test_delay_ms / test_jitter_ms / test_loss_pct, rr_* = 0 for the original).
+ * RR95_NET_METRIC=2 also logs a few seconds of raw drawn positions. */
+enum { UNITS_PER_M = 200, SECTION = 1 << 20 };
+typedef struct {
+    int have, have_v;
+    unsigned long frame;
+    int pose[3];
+    long long v[3];      /* units per step x16 */
+    unsigned long steps, jumps, hitches;   /* hitches: the game drew nothing for 4+ steps (66 ms) and caught up */
+    int top;             /* the highest drawn height */
+} NetMetric;
+static NetMetric metric[RIDERS];
+static int metric_on = -1;
+static unsigned long metric_logged, metric_start;
+
+static long long absll(long long v) { return v < 0 ? -v : v; }
+
+static void measure(int rider, const int *pose, unsigned long frame)
+{
+    if (metric_on < 0) {
+        const char *e = getenv("RR95_NET_METRIC");
+        metric_on = e && *e && *e != '0' ? (*e == '2' ? 2 : 1) : 0;
+    }
+    if (!metric_on || rider < 0 || rider >= RIDERS) return;
+    NetMetric *m = &metric[rider];
+    if (m->have && frame == m->frame) return;   /* (the bike and its rider: one drawn position a step) */
+    if (metric_on == 2 && frame - metric_start > 1800 && frame - metric_start < 1920)   /* (RR95_NET_METRIC=2: a few seconds raw) */
+        shim_log("net pose: rider %d step %lu: %d %d %d", rider, frame, pose[0], pose[1], pose[2]);
+    if (frame < metric_start || frame - metric_start > 600000) {   /* a new race */
+        for (int i = 0; i < RIDERS; ++i) metric[i] = (NetMetric){0};
+        metric_start = metric_logged = frame;
+    }
+    long n = m->have ? (long)(frame - m->frame) : 0;
+    if (n >= 4 && n <= 30) ++m->hitches;
+    if (n <= 0 || n > 30) m->have_v = 0;
+    else {
+        long long v[3];
+        int wrap = 0;
+        for (int i = 0; i < 3; ++i) {
+            v[i] = ((long long)pose[i] - m->pose[i]) * 16 / n;
+            if (absll(v[i]) > (long long)SECTION * 16) wrap = 1;
+        }
+        if (wrap) m->have_v = 0;
+        else {
+            if (m->have_v) {
+                long long jerk = 0;
+                for (int i = 0; i < 3; ++i) jerk += absll(v[i] - m->v[i]);
+                if (jerk > UNITS_PER_M * 16) ++m->jumps;
+            }
+            m->steps += (unsigned long)n;
+            for (int i = 0; i < 3; ++i) m->v[i] = v[i];
+            m->have_v = 1;
+        }
+    }
+    m->have = 1;
+    m->frame = frame;
+    for (int i = 0; i < 3; ++i) m->pose[i] = pose[i];
+    if (pose[1] > m->top) m->top = pose[1];
+    if (frame - metric_logged >= 1800) {   /* every 30 s of race (60 steps a second) */
+        metric_logged = frame;
+        for (int i = 0; i < RIDERS; ++i)
+            if (metric[i].steps)
+                shim_log("net metric: rider %d - %lu s drawn, %lu jumps (%.1f a minute), %lu hitches, highest %d (height "
+                         "units)", i, metric[i].steps / 60, metric[i].jumps, metric[i].jumps * 3600.0 / metric[i].steps,
+                         metric[i].hitches, metric[i].top);
+    }
+}
+
 void rr95_net_pose(int rider, int *pose, unsigned long frame, int ai)
 {
-    if (pose) rr95_okplay_rr_post(rider, (int32_t *)pose, (uint32_t)frame, ai);
+    if (!pose) return;
+    rr95_okplay_rr_post(rider, (int32_t *)pose, (uint32_t)frame, ai);
+    measure(rider, pose, frame);
 }
 
 void rr95_net_stage_in(int rider, unsigned long *shared)
