@@ -9,6 +9,7 @@
 #include "lan_lobby.h"
 #include "paint.h"
 #include "lan_lobby_screen.h"
+#include "okplay.h"
 #include "panel_input.h"
 #include "../compat/lan_lobby_bridge.h"
 #include "../app/display_strings.h"
@@ -18,7 +19,7 @@
 #include "MENUINPUT.H"
 #include "ROSTERUI.H"
 
-enum { PANEL_NONE, PANEL_LIST, PANEL_MESSAGE };
+enum { PANEL_NONE, PANEL_LIST, PANEL_MESSAGE, PANEL_PASSWORD };
 enum { FONT_BOLD, FONT_REGULAR, FONT_COUNT, FONT_CACHE = 8 };
 enum { HIT_NONE, HIT_ROW, HIT_OK, HIT_CANCEL };
 enum { MAX_HITS = 48, VISIBLE_ROWS = 7, GAME_WIDTH = 640, GAME_HEIGHT = 480 };
@@ -46,6 +47,17 @@ static struct {
     RR95LanMessage message;
     char message_text[256];
     int message_result;
+    const char *message_button;      /* the message's button: Cancel, or OK for a notice */
+    /* enhanced netcode (okplay.c): a password typed in the game's own panel, and okplay's notices */
+    char password[32];
+    char prompt[192];
+    bool password_ok, password_in_message;
+    uint32_t password_address;       /* the room a join password is for (network order) */
+    char notice[192];
+    uint64_t notice_until;
+    uint64_t keys_quiet_until;       /* the key that closed the password panel must not also answer the message */
+    uint32_t checking;               /* a join password is with the host: the message waits for its answer */
+    uint64_t check_started;
     RosterNode **roster;
     Hit hits[MAX_HITS];
     int hit_count, pressed_kind, pressed_value;
@@ -462,8 +474,53 @@ static void draw_message(void)
     int bw = U(120), bx = x + (w - bw) / 2, by = y + pad + body_h + U(20);
     fill_rounded(bx, by, bw, button_h, U(6), 0xff32323au);
     stroke_rounded(bx, by, bw, button_h, U(6), rr95_at_least_one(U(2)), YELLOW);
-    text(locale(204), bx, by, bx + bw, by + button_h, FONT_BOLD, U(18), WHITE, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    text(state.message_button ? state.message_button : locale(204), bx, by, bx + bw, by + button_h, FONT_BOLD, U(18), WHITE,
+         DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     add_hit(bx, by, bx + bw, by + button_h, HIT_CANCEL, 0);
+}
+
+static int password_hints(int x, int y, bool draw)
+{
+    int start = x, gap = U(22);
+    x += hint(x, y, HIT_OK, locale(205), true, draw) + gap;
+    x += hint(x, y, HIT_CANCEL, locale(204), true, draw);
+    return x - start;
+}
+
+/* enhanced netcode: a password typed in the game's own panel (host or join) - no window of its own */
+static void draw_password(void)
+{
+    int w = U(400), pad = U(22), body_px = U(19), field_h = U(36), hint_h = U(26);
+    if (w > canvas_width - U(20)) w = canvas_width - U(20);
+    int body_h = text_height(state.prompt, w - 2 * pad, FONT_REGULAR, body_px);
+    int h = pad + body_h + U(14) + field_h + U(18) + hint_h + pad;
+    int x = (canvas_width - w) / 2, y = (canvas_height - h) / 2;
+    fill_rounded(x, y, w, h, U(9), 0xfa121216u);
+    stroke_rounded(x, y, w, h, U(9), rr95_at_least_one(U(1.5)), 0xff55555fu);
+    text(state.prompt, x + pad, y + pad, x + w - pad, y + pad + body_h, FONT_REGULAR, body_px, 0xffe0e0e8u,
+         DT_CENTER | DT_WORDBREAK);
+    int fy = y + pad + body_h + U(14);
+    fill_rounded(x + pad, fy, w - 2 * pad, field_h, U(6), 0xff1e1e26u);
+    stroke_rounded(x + pad, fy, w - 2 * pad, field_h, U(6), rr95_at_least_one(U(2)), YELLOW);
+    char shown[sizeof state.password + 2];
+    snprintf(shown, sizeof shown, "%s_", state.password);
+    text(shown, x + pad + U(10), fy, x + w - pad - U(10), fy + field_h, FONT_BOLD, U(20), WHITE,
+         DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    int hy = fy + field_h + U(18), hw = password_hints(0, hy, false);
+    password_hints(x + (w - hw) / 2, hy, true);
+}
+
+/* enhanced netcode: one of okplay's notices over the game list for a few seconds */
+static void draw_notice(void)
+{
+    if (!state.notice[0] || rr95_now_ms() >= state.notice_until) return;
+    int w = U(420), pad = U(14), px = U(17);
+    if (w > canvas_width - U(20)) w = canvas_width - U(20);
+    int body_h = text_height(state.notice, w - 2 * pad, FONT_REGULAR, px), h = body_h + 2 * pad;
+    int x = (canvas_width - w) / 2, y = canvas_height - h - U(18);
+    fill_rounded(x, y, w, h, U(8), 0xf2201810u);
+    stroke_rounded(x, y, w, h, U(8), rr95_at_least_one(U(1.5)), YELLOW);
+    text(state.notice, x + pad, y + pad, x + w - pad, y + pad + body_h, FONT_REGULAR, px, WHITE, DT_CENTER | DT_WORDBREAK);
 }
 
 static void base_layer(const RRPresentation *presentation)
@@ -503,8 +560,14 @@ static void layer(const RRRect *rect, RRPresentation *presentation)
     unit = canvas_height / (double)GAME_HEIGHT;
     state.hit_count = 0;
     fill_rect(0, 0, canvas_width, canvas_height, state.panel == PANEL_LIST ? 0x9c000000u : 0x80000000u);
-    if (state.panel == PANEL_LIST) draw_list();
-    else draw_message();
+    if (state.panel == PANEL_LIST) {
+        draw_list();
+        draw_notice();
+    } else if (state.panel == PANEL_PASSWORD) {
+        draw_password();
+    } else {
+        draw_message();
+    }
     presentation->text_pixels = canvas;
     presentation->text_width = rect->width;
     presentation->text_height = rect->height;
@@ -514,8 +577,38 @@ static void layer(const RRRect *rect, RRPresentation *presentation)
 
 static void changed(void) { state.dirty = true; }
 
+static void password_done(bool ok)
+{
+    state.password_ok = ok;
+    if (state.password_in_message) {   /* asked while the game's join waits: back to its message */
+        rr95_okplay_join_password(state.password_address, ok ? state.password : NULL);
+        SecureZeroMemory(state.password, sizeof state.password);
+        state.password_in_message = false;
+        state.panel = PANEL_MESSAGE;
+        state.keys_quiet_until = rr95_now_ms() + 500;
+        if (!ok) rr95_lan_message_cancel(&state.message);
+        changed();
+        return;
+    }
+    state.done = true;
+}
+
+static void type_char(unsigned char c)
+{
+    if (state.panel != PANEL_PASSWORD || c < 32 || c == 127) return;
+    size_t length = strlen(state.password);
+    if (length + 1 >= sizeof state.password) return;
+    state.password[length] = (char)c;
+    state.password[length + 1] = 0;
+    changed();
+}
+
 static void confirm(void)
 {
+    if (state.panel == PANEL_PASSWORD) {
+        password_done(true);
+        return;
+    }
     if (state.panel == PANEL_MESSAGE) {
         rr95_lan_message_cancel(&state.message);
         return;
@@ -527,6 +620,10 @@ static void confirm(void)
 
 static void cancel(void)
 {
+    if (state.panel == PANEL_PASSWORD) {
+        password_done(false);
+        return;
+    }
     if (state.panel == PANEL_MESSAGE) {
         rr95_lan_message_cancel(&state.message);
         return;
@@ -542,6 +639,18 @@ static void move(int delta)
 
 static void key(WPARAM vk)
 {
+    if (state.panel == PANEL_PASSWORD) {
+        size_t length = strlen(state.password);
+        if (vk == VK_BACK && length) {
+            state.password[length - 1] = 0;
+            changed();
+        } else if (vk == VK_RETURN) {
+            confirm();
+        } else if (vk == VK_ESCAPE) {
+            cancel();
+        }
+        return;
+    }
     switch (vk) {
     case VK_UP: case VK_NUMPAD8: case VK_LEFT: move(-1); break;
     case VK_DOWN: case VK_NUMPAD2: case VK_RIGHT: case VK_TAB: move(1); break;
@@ -687,11 +796,43 @@ static void read_roster(void)
 
 static void tick(void)
 {
+    char said[192];
+    uint32_t address = 0;
     if (state.panel == PANEL_LIST) {
         RosterTimerCallback(NULL, 0, 0, 0);
         read_roster();
-    } else if (rr95_lan_message_done(&state.message, rr95_now_ms(), &state.message_result)) {
-        state.done = true;
+        int kind = rr95_okplay_poll(said, sizeof said, &address);
+        if (kind && kind != RR95_OKPLAY_WRONG_PASSWORD && kind != RR95_OKPLAY_PASSWORD_NEEDED) {
+            snprintf(state.notice, sizeof state.notice, "%s", said);
+            state.notice_until = rr95_now_ms() + 6000;
+            changed();
+        } else if (state.notice[0] && rr95_now_ms() >= state.notice_until) {
+            state.notice[0] = 0;
+            changed();
+        }
+    } else if (state.panel == PANEL_MESSAGE && state.checking) {
+        /* the password is with the host before the game joins (Road Rash gives up a waiting join in about 5 s) */
+        rr95_okplay_poll(said, sizeof said, &address);   /* (okplay's own "wrong password" notice: the answer below) */
+        int status = rr95_okplay_join_status(state.checking);
+        if (status > 0) rr95_lan_message_finish(&state.message, 1);
+        else if (status < 0) rr95_lan_message_finish(&state.message, 3);
+        else if (rr95_now_ms() - state.check_started > 8000) rr95_lan_message_finish(&state.message, 4);
+        if (rr95_lan_message_done(&state.message, rr95_now_ms(), &state.message_result)) state.done = true;
+    } else if (state.panel == PANEL_MESSAGE) {
+        int kind = rr95_okplay_poll(said, sizeof said, &address);
+        if (kind == RR95_OKPLAY_WRONG_PASSWORD || kind == RR95_OKPLAY_PASSWORD_NEEDED) {
+            snprintf(state.prompt, sizeof state.prompt, "%s", said);   /* the join waits meanwhile */
+            state.password[0] = 0;
+            state.password_address = address;
+            state.password_in_message = true;
+            state.panel = PANEL_PASSWORD;
+            changed();
+        } else if (kind) {
+            snprintf(state.message_text, sizeof state.message_text, "%s", said);
+            changed();
+        }
+        if (state.panel == PANEL_MESSAGE && rr95_lan_message_done(&state.message, rr95_now_ms(), &state.message_result))
+            state.done = true;
     }
 }
 
@@ -731,6 +872,23 @@ static void run(void)
                 state.done = true;
                 break;
             }
+            if (msg.message == WM_CHAR) {
+                type_char((unsigned char)msg.wParam);
+                continue;
+            }
+            if (state.panel == PANEL_PASSWORD && msg.message >= WM_KEYFIRST && msg.message <= WM_KEYLAST) {
+                if (msg.message == WM_KEYDOWN) {
+                    TranslateMessage(&msg);
+                    key(msg.wParam);
+                } else if (msg.message == WM_KEYUP || msg.message == WM_SYSKEYUP) {
+                    DispatchMessageA(&msg);
+                }
+                continue;
+            }
+            if (msg.message >= WM_KEYFIRST && msg.message <= WM_KEYLAST && rr95_now_ms() < state.keys_quiet_until) {
+                if (msg.message == WM_KEYUP || msg.message == WM_SYSKEYUP) DispatchMessageA(&msg);
+                continue;
+            }
             if (msg.message >= WM_KEYFIRST && msg.message <= WM_KEYLAST) {
                 uintptr_t vk = msg.wParam;
                 if (panel_key_event(&state.keys, msg.message, &vk, msg.lParam, rr95_now_ms())) {
@@ -748,7 +906,7 @@ static void run(void)
         }
         if (!state.done) {
             uintptr_t vk = panel_key_poll(&state.keys, rr95_now_ms());
-            if (vk) key(vk);
+            if (vk && rr95_now_ms() >= state.keys_quiet_until) key(vk);
             poll_pad();
         }
         if (!state.done) tick();
@@ -774,6 +932,21 @@ static void run(void)
     if (close) PostMessageA(close_message.hwnd, WM_CLOSE, close_message.wParam, close_message.lParam);
 }
 
+/* a join password, checked with the host before the game joins: 1 = let in, 3 = wrong, 4 = no answer, else cancelled */
+static int check_password(uint32_t address)
+{
+    snprintf(state.message_text, sizeof state.message_text, "%s", "Checking the password...");
+    state.panel = PANEL_MESSAGE;
+    state.message_result = 0;
+    state.checking = address;
+    state.check_started = rr95_now_ms();
+    rr95_lan_message_open(&state.message, true, state.check_started);
+    run();
+    rr95_lan_message_close(&state.message);
+    state.checking = 0;
+    return state.message_result;
+}
+
 static bool available(void)
 {
     return !state.running && g_shim.renderer && GetCurrentThreadId() == g_shim.main_thread;
@@ -786,13 +959,35 @@ unsigned long rr95_lan_game_list(int transport, void *roster_head, void *chosen)
         CloseBroadcastSocket();
         return 0;
     }
-    state.panel = PANEL_LIST;
     state.transport = transport;
     state.roster = roster_head;
     rr95_lan_list_reset(&state.list);
     shim_log("lan lobby: looking for %s races", locale(transport));
-    run();
-    const RR95LanRace *race = state.chosen ? rr95_lan_list_choice(&state.list) : NULL;
+    const RR95LanRace *race = NULL;
+    for (;;) {
+        state.panel = PANEL_LIST;
+        state.notice[0] = 0;
+        run();
+        race = state.chosen ? rr95_lan_list_choice(&state.list) : NULL;
+        uint32_t address = 0;
+        if (race) memcpy(&address, race->address + 4, sizeof address);   /* (sin_addr of the advert's sockaddr_in) */
+        if (!race || !rr95_okplay_locked(address)) break;
+        const char *prompt = rr95_okplay_text(RR95_OKPLAY_PASSWORD_NEEDED);
+        int verdict = 0;
+        for (;;) {   /* typed, checked with the host, asked again until it is right or the player gives up */
+            char typed[32];
+            if (!rr95_lan_password_box(prompt, typed, sizeof typed)) break;
+            rr95_okplay_join_password(address, typed);
+            SecureZeroMemory(typed, sizeof typed);
+            verdict = check_password(address);
+            if (verdict == 1 || (verdict != 3 && verdict != 4)) break;
+            prompt = verdict == 3 ? rr95_okplay_text(RR95_OKPLAY_WRONG_PASSWORD) : "No answer from the host - try again.";
+            verdict = 0;
+        }
+        if (verdict == 1) break;
+        rr95_okplay_join_password(address, NULL);   /* (given up: okplay leaves that room) */
+        state.chosen = false;   /* back to the list */
+    }
     RosterNode *node = race ? *state.roster : NULL;
     while (node && memcmp(node->packet.abAddress, race->address, sizeof race->address)) node = node->pNext;
     if (node) {
@@ -826,6 +1021,38 @@ int rr95_lan_message_box(const unsigned char *buffer)
     state.panel = PANEL_NONE;
     shim_log("lan lobby: message closed with %d", state.message_result);
     return state.message_result;
+}
+
+bool rr95_lan_password_box(const char *prompt, char *out, size_t bytes)
+{
+    if (!available() || !out || bytes < 2) return false;
+    snprintf(state.prompt, sizeof state.prompt, "%s", prompt ? prompt : "");
+    state.password[0] = 0;
+    state.password_in_message = false;
+    state.password_ok = false;
+    state.panel = PANEL_PASSWORD;
+    shim_log("lan lobby: asking for a password");
+    run();
+    snprintf(out, bytes, "%s", state.password_ok ? state.password : "");
+    SecureZeroMemory(state.password, sizeof state.password);
+    state.panel = PANEL_NONE;
+    return state.password_ok;
+}
+
+bool rr95_lan_notice(const char *text)
+{
+    if (!available() || !text) return false;
+    snprintf(state.message_text, sizeof state.message_text, "%s", text);
+    state.panel = PANEL_MESSAGE;
+    state.message_result = 0;
+    state.message_button = locale(205);   /* OK */
+    rr95_lan_message_open(&state.message, true, rr95_now_ms());
+    shim_log("lan lobby: notice \"%s\"", text);
+    run();
+    rr95_lan_message_close(&state.message);
+    state.message_button = NULL;
+    state.panel = PANEL_NONE;
+    return true;
 }
 
 int rr95_lan_message_end(int result)

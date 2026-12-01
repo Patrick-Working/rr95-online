@@ -1,10 +1,12 @@
 #include "okplay_game.h"   /* (winsock2.h before windows.h) */
 #include <windows.h>
+#include <stdio.h>
 #include <string.h>
 #include "okplay.h"
 #include "../settings/feature_flags.h"
 #include "../shim/shim.h"
 #include "MENU.H"
+#include "lan_lobby_screen.h"
 
 void shim_log(const char *format, ...);
 
@@ -22,24 +24,27 @@ static int (*api_host_pending)(void);
 static void (*api_host_password)(const char *);
 static int (*api_take)(char *, int, char *, int);
 static void (*api_answer)(int, int);
+static int (*api_room)(uint32_t, okplay_room *);
+static void (*api_join_password)(uint32_t, const char *);
+static int (*api_join_status)(uint32_t);
+static char host_password[32];   /* typed when the player picked Oldkid.net to host; given when okplay asks */
 
 #define GET(var, name) (*(FARPROC *)&(var) = GetProcAddress(dll, name))
 
-/* until rr95 asks okplay's questions in its own panels: a hosted game is open, notices go to the log */
+/* okplay's side of hosting: the room is listed once it has the host's password (typed when Oldkid.net was
+ * picked); okplay's two yes/no questions (send crash / connection reports) are answered no - rr95 asks nothing
+ * of the kind. Everything else waits for rr95's panels (rr95_okplay_poll). */
 static DWORD WINAPI okplay_watch(LPVOID arg)
 {
     (void)arg;
     for (;;) {
         char a[64], b[64];
         if (api_host_pending()) {
-            shim_log("okplay: hosting - an open game (no password)");
-            api_host_password(NULL);
+            shim_log("okplay: hosting - %s", host_password[0] ? "a password game" : "an open game");
+            api_host_password(host_password[0] ? host_password : NULL);
         }
         int kind = api_take(a, sizeof a, b, sizeof b);
-        if (kind) {
-            shim_log("okplay: notice %d (%s %s)", kind, a, b);
-            api_answer(kind, 0);
-        }
+        if (kind == OKPLAY_UI_CRASH_REPORT || kind == OKPLAY_UI_CONN_REPORTS) api_answer(kind, 0);
         Sleep(100);
     }
     return 0;
@@ -71,10 +76,13 @@ static bool load(void)
     GET(api_host_password, "okplay_host_password");
     GET(api_take, "okplay_ui_take");
     GET(api_answer, "okplay_ui_answer");
+    GET(api_room, "okplay_room_info");
+    GET(api_join_password, "okplay_join_password");
+    GET(api_join_status, "okplay_join_status");
     memset(&table, 0, sizeof table);
     table.size = sizeof table;
     if (!version || version() < 1 || !winsock || !winsock(&table) || !api_ingame || !api_mode || !api_address ||
-        !api_host_pending || !api_host_password || !api_take || !api_answer) {
+        !api_host_pending || !api_host_password || !api_take || !api_answer || !api_room || !api_join_password) {
         shim_log("okplay: okplay.dll has no game API v1 - original netcode");
         FreeLibrary(dll);
         dll = NULL;
@@ -159,4 +167,70 @@ int rr95_okplay_pick(int row)
     shim_log("okplay: connection menu - %s", picked == OKPLAY_MODE_ONLINE ? "Oldkid.net Online" :
              picked == OKPLAY_MODE_LAN ? "Oldkid.net LAN" : "the game's own");
     return picked == OKPLAY_MODE_ORIGINAL ? row : 2;   /* the Oldkid.net rows run over the game's TCP/IP */
+}
+
+int rr95_okplay_pick_host(int row)
+{
+    int picked = rr95_okplay_pick(row);
+    host_password[0] = 0;
+    if (rr95_okplay_routing()) {
+        char typed[sizeof host_password];
+        /* (Cancel = an open game, as okplay's own box: hosting goes on) */
+        if (rr95_lan_password_box("A password for your game (optional) - leave it empty and anyone can join.", typed,
+                                  sizeof typed))
+            snprintf(host_password, sizeof host_password, "%s", typed);
+        SecureZeroMemory(typed, sizeof typed);
+        shim_log("okplay: hosting %s", host_password[0] ? "with a password" : "an open game");
+    }
+    return picked;
+}
+
+const char *rr95_okplay_text(int kind)
+{
+    switch (kind) {
+    case OKPLAY_UI_WRONG_PASSWORD: return "Wrong password - try again.";
+    case OKPLAY_UI_PASSWORD_NEEDED: return "This game has a password. Type it to join.";
+    case OKPLAY_UI_UPDATE: return "A newer Oldkid.net Online Play is out - get it at oldkid.net.";
+    case OKPLAY_UI_SERVER_DOWN: return "Can't reach the Oldkid.net Online Play server right now.";
+    case OKPLAY_UI_NO_NETWORK: return "TCP/IP networking isn't working on this PC.";
+    case OKPLAY_UI_NO_ANSWER: return "No answer from the host.";
+    case OKPLAY_UI_GAME_FULL: return "That game is full.";
+    default: return "";
+    }
+}
+
+int rr95_okplay_poll(char *text, int bytes, uint32_t *address)
+{
+    char a[64], b[64];
+    if (text && bytes) text[0] = 0;
+    if (!dll || !rr95_okplay_routing()) return 0;
+    int kind = api_take(a, sizeof a, b, sizeof b);
+    if (!kind || kind == OKPLAY_UI_CRASH_REPORT || kind == OKPLAY_UI_CONN_REPORTS) return 0;   /* (okplay_watch's) */
+    api_answer(kind, 0);
+    if (address) *address = inet_addr(a);
+    if (text && bytes) snprintf(text, bytes, "%s", rr95_okplay_text(kind));
+    shim_log("okplay: notice %d shown in the game", kind);
+    return kind;
+}
+
+bool rr95_okplay_locked(uint32_t address)
+{
+    okplay_room room;
+    return dll && rr95_okplay_routing() && address && api_room(address, &room) && room.locked;
+}
+
+void rr95_okplay_join_password(uint32_t address, const char *typed)
+{
+    if (dll && address) api_join_password(address, typed);
+}
+
+int rr95_okplay_join_status(uint32_t address)
+{
+    /* (an okplay.dll without the call: the game's join finds out, as okplay's other games do) */
+    return dll && api_join_status ? api_join_status(address) : 1;
+}
+
+bool rr95_okplay_notice(const char *text)
+{
+    return rr95_okplay_routing() && rr95_lan_notice(text);
 }

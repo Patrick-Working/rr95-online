@@ -27,6 +27,17 @@ int rr95_okplay_menu_rows(void);           /* 6 with okplay loaded, else 4 */
 void *rr95_okplay_popup(void *base, int host);   /* the game's 4-row popup (MenuControl[4]) -> the rows to show */
 int rr95_okplay_focus(int transport_row);  /* which row the popup opens on (the last pick) */
 int rr95_okplay_pick(int row);             /* the row picked -> the game's transport row (Oldkid.net rows: TCP/IP) */
+int rr95_okplay_pick_host(int row);        /* the same for Host: an Oldkid.net row asks the game's optional password */
+
+/* okplay's questions in rr95's own panels (lan_lobby_screen.c) - the okplay_game.h kinds rr95 handles itself */
+enum { RR95_OKPLAY_WRONG_PASSWORD = 3, RR95_OKPLAY_PASSWORD_NEEDED = 13 };
+const char *rr95_okplay_text(int kind);    /* the words for an okplay notice */
+int rr95_okplay_poll(char *text, int bytes, uint32_t *address);   /* the next notice for the player (0: none); the
+                                                                  * two password kinds give the room's address */
+bool rr95_okplay_locked(uint32_t address); /* a room okplay lists at that address has a password */
+int rr95_okplay_join_status(uint32_t address);   /* after a join password: 0 waiting, 1 let in, -1 turned away */
+void rr95_okplay_join_password(uint32_t address, const char *typed);   /* NULL = give up joining it */
+bool rr95_okplay_notice(const char *text); /* the game's own error message, shown in rr95's panel in okplay modes */
 static inline const char *rr95_okplay_menu_text(uint32_t id)   /* the two rows' labels (brand names), NULL for others */
 {
     return id == RR95_OKPLAY_LABEL_ONLINE ? "Oldkid.net Online" : id == RR95_OKPLAY_LABEL_LAN ? "Oldkid.net LAN" : NULL;

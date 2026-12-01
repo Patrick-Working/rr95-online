@@ -1239,7 +1239,13 @@
     "SelectHostTransport": {
       "headers": ["okplay_bridge.h"],
       "edits": [
-        {"old": "g_nNetworkTransport = nTransport + LOBBY_TRANSPORT_BASE;", "new": "g_nNetworkTransport = rr95_okplay_pick(nTransport) + LOBBY_TRANSPORT_BASE;", "count": 1}
+        {"old": "g_nNetworkTransport = nTransport + LOBBY_TRANSPORT_BASE;", "new": "g_nNetworkTransport = rr95_okplay_pick_host(nTransport) + LOBBY_TRANSPORT_BASE;", "count": 1}
+      ]
+    },
+    "ShowErrorMessage": {
+      "headers": ["okplay_bridge.h"],
+      "edits": [
+        {"old": "MessageBox(g_dwMainWindow, szMessage, pszCaption, MB_ICONEXCLAMATION);", "new": "if (!rr95_okplay_notice(szMessage)) MessageBox(g_dwMainWindow, szMessage, pszCaption, MB_ICONEXCLAMATION);", "count": 1}
       ]
     },
     "LobbyOpenJoinTransportPopup": {
