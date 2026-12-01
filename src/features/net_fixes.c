@@ -8,7 +8,9 @@
  *   a filed report: okplay measures how late reports arrive (the clock); each rider keeps its own count in the
  *     game's three-report history (the game shares one count between all riders and mixes their reports up)
  *   the host's resend of who runs which AI biker: on the steps its resend actually runs on (the game's never runs) */
+#include <windows.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include "net_fixes.h"
 
@@ -44,6 +46,44 @@ static int metric_on = -1;
 static unsigned long metric_logged, metric_start;
 
 static long long absll(long long v) { return v < 0 ? -v : v; }
+
+/* RR95_NET_TRACE=1 (a test aid): net_trace-<pid>.csv in the working folder - this PC's own riders as it sends them
+ * (T) and the other riders as it draws them (D), each with the PC's high-resolution clock in microseconds. Two copies
+ * on one PC share that clock, so tools/net_accuracy.py can line them up: where a bike was drawn against where it was */
+static FILE *trace;
+static int trace_on = -1;
+static unsigned long trace_flushed;
+
+static void trace_line(char kind, int rider, unsigned long frame, int across, int height, int along)
+{
+    if (trace_on < 0) {
+        const char *e = getenv("RR95_NET_TRACE");
+        trace_on = e && *e && *e != '0';
+        if (trace_on) {
+            char name[64];
+            snprintf(name, sizeof name, "net_trace-%lu.csv", (unsigned long)GetCurrentProcessId());
+            trace = fopen(name, "w");
+            if (trace) fprintf(trace, "kind,rider,frame,us,across,height,along\n");
+            else trace_on = 0;
+        }
+    }
+    if (!trace_on || !trace) return;
+    static LARGE_INTEGER freq;
+    LARGE_INTEGER now;
+    if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&now);
+    long long us = (long long)(now.QuadPart / freq.QuadPart) * 1000000 + (now.QuadPart % freq.QuadPart) * 1000000 / freq.QuadPart;
+    fprintf(trace, "%c,%d,%lu,%lld,%d,%d,%d\n", kind, rider, frame, us, across, height, along);
+    if (frame - trace_flushed > 120 || frame < trace_flushed) {
+        trace_flushed = frame;
+        fflush(trace);
+    }
+}
+
+void rr95_net_truth(int rider, unsigned long frame, int across, int height, int along)
+{
+    trace_line('T', rider, frame, across, height, along);
+}
 
 static void measure(int rider, const int *pose, unsigned long frame)
 {
@@ -101,6 +141,7 @@ void rr95_net_pose(int rider, int *pose, unsigned long frame, int ai)
     if (!pose) return;
     rr95_okplay_rr_post(rider, (int32_t *)pose, (uint32_t)frame, ai);
     measure(rider, pose, frame);
+    trace_line('D', rider, frame, pose[0], pose[1], pose[2]);
 }
 
 void rr95_net_stage_in(int rider, unsigned long *shared)

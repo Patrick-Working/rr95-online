@@ -1236,6 +1236,12 @@
         {"old": "ArrangeDialogControls(4, g_popupHostTransport, g_nNetworkTransport - LOBBY_TRANSPORT_BASE);", "new": "rr95_lan_transport_choices(&g_popupHostTransport[1].bEnabled, &g_popupHostTransport[3].bEnabled, &g_nNetworkTransport); ArrangeDialogControls(rr95_okplay_menu_rows(), (MenuControl *)rr95_okplay_popup(g_popupHostTransport, 1), rr95_okplay_focus(g_nNetworkTransport - LOBBY_TRANSPORT_BASE));", "count": 1}
       ]
     },
+    "SyncRacerPosition": {
+      "headers": ["net_fixes_bridge.h"],
+      "edits": [
+        {"old": "BroadcastNetworkDirty(*(BYTE *)&nTag, (BYTE)pBike->bSlot);", "new": "BroadcastNetworkDirty(*(BYTE *)&nTag, (BYTE)pBike->bSlot); if (nKind == ENTITY_KIND_BIKE) rr95_net_truth(pBike->bSlot, g_dwFrameCounter, pPacket->nLane, pPacket->nRise, pPacket->nPosition);", "count": 1}
+      ]
+    },
     "ApplyRemoteRacerPrediction": {
       "headers": ["net_fixes_bridge.h"],
       "edits": [

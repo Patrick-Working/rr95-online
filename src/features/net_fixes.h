@@ -8,6 +8,8 @@ void rr95_net_pose(int rider, int *pose, unsigned long frame, int ai);   /* the 
 void rr95_net_stage_in(int rider, unsigned long *shared);           /* around the filing of a rider's report */
 void rr95_net_stage_out(int rider, unsigned long *shared, int step, int height, unsigned long frame);
 unsigned long rr95_net_owner_step(void);                            /* the host's AI-owner resend: (step & 3) == this */
+void rr95_net_truth(int rider, unsigned long frame, int across, int height, int along);   /* (test trace) a rider this
+                                                                                           * PC sends, as sent */
 
 /* okplay.dll's side (okplay.c; okplay_game.h okplay_rr_*) */
 #include <stdint.h>
