@@ -154,7 +154,7 @@ void rr95_net_stage_in(int rider, unsigned long *shared)
     *shared = stage[rider];
 }
 
-void rr95_net_stage_out(int rider, unsigned long *shared, int step, int height, unsigned long frame)
+void rr95_net_stage_out(int rider, unsigned long *shared, int step, int across, int height, unsigned long frame)
 {
     if (!shared || rider < 0 || rider >= RIDERS) return;
     int f = fixes();
@@ -163,7 +163,7 @@ void rr95_net_stage_out(int rider, unsigned long *shared, int step, int height, 
         stage[rider] = *shared;
         stage_left = *shared;
     }
-    rr95_okplay_rr_report(rider, step, height, (uint32_t)frame);
+    rr95_okplay_rr_report(rider, step, across, height, (uint32_t)frame);
 }
 
 unsigned long rr95_net_owner_step(void)

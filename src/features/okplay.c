@@ -29,7 +29,7 @@ static int (*api_room)(uint32_t, okplay_room *);
 static void (*api_join_password)(uint32_t, const char *);
 static int (*api_join_status)(uint32_t);
 static int (*api_rr_fixes)(void);   /* (the netcode fixes: optional - an okplay.dll without them races as the original) */
-static void (*api_rr_report)(int, int32_t, int32_t, uint32_t);
+static void (*api_rr_report)(int, int32_t, int32_t, int32_t, uint32_t);
 static uint32_t (*api_rr_pre)(int, uint32_t);
 static void (*api_rr_post)(int, int32_t *, uint32_t, int);
 static char host_password[32];   /* typed when the player picked Oldkid.net to host; given when okplay asks */
@@ -258,9 +258,9 @@ bool rr95_okplay_online(void) { return rr95_okplay_routing() && mode == OKPLAY_M
 /* the netcode fixes (net_fixes.c): okplay keeps the maths and the settings, rr95 calls them at the game's hook points */
 int rr95_okplay_rr_fixes(void) { return dll && api_rr_fixes ? api_rr_fixes() : -1; }
 
-void rr95_okplay_rr_report(int rider, int32_t step, int32_t height, uint32_t now)
+void rr95_okplay_rr_report(int rider, int32_t step, int32_t across, int32_t height, uint32_t now)
 {
-    if (dll && api_rr_fixes) api_rr_report(rider, step, height, now);
+    if (dll && api_rr_fixes) api_rr_report(rider, step, across, height, now);
 }
 
 uint32_t rr95_okplay_rr_pre(int rider, uint32_t now) { return dll && api_rr_fixes ? api_rr_pre(rider, now) : now; }
