@@ -429,7 +429,7 @@ static void draw_list(void)
     int hy = footer + U(9), hw = hints(0, hy, false);
     hints(px + (pw - hw) / 2, hy, true);
     if (!state.list.count) {
-        text(rr95_okplay_online() ? "Looking for races online..." : rr_display_text(RR_TEXT_LAN_SEARCHING), x0, top, x1, footer - U(8), FONT_REGULAR, U(19), DIM,
+        text(rr_display_text(rr95_okplay_online() ? RR_TEXT_SEARCHING_ONLINE : RR_TEXT_LAN_SEARCHING), x0, top, x1, footer - U(8), FONT_REGULAR, U(19), DIM,
              DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         return;
     }
@@ -938,7 +938,7 @@ static void run(void)
 /* a join password, checked with the host before the game joins: 1 = let in, 3 = wrong, 4 = no answer, else cancelled */
 static int check_password(uint32_t address)
 {
-    snprintf(state.message_text, sizeof state.message_text, "%s", "Checking the password...");
+    snprintf(state.message_text, sizeof state.message_text, "%s", rr_display_text(RR_TEXT_CHECKING_PASSWORD));
     state.panel = PANEL_MESSAGE;
     state.message_result = 0;
     state.checking = address;
@@ -984,7 +984,7 @@ unsigned long rr95_lan_game_list(int transport, void *roster_head, void *chosen)
             SecureZeroMemory(typed, sizeof typed);
             verdict = check_password(address);
             if (verdict == 1 || (verdict != 3 && verdict != 4)) break;
-            prompt = verdict == 3 ? rr95_okplay_text(RR95_OKPLAY_WRONG_PASSWORD) : "No answer from the host - try again.";
+            prompt = verdict == 3 ? rr95_okplay_text(RR95_OKPLAY_WRONG_PASSWORD) : rr_display_text(RR_TEXT_HOST_SILENT_RETRY);
             verdict = 0;
         }
         if (verdict == 1) break;

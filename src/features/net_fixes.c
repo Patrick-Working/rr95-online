@@ -15,6 +15,7 @@
 #include "net_fixes.h"
 
 void shim_log(const char *format, ...);
+extern signed char g_abNetworkRacerOwner[];   /* (the game's: which PC's player runs each AI biker, -1 = none) */
 
 #define RIDERS 16
 
@@ -133,6 +134,11 @@ static void measure(int rider, const int *pose, unsigned long frame)
                 shim_log("net metric: rider %d - %lu s drawn, %lu jumps (%.1f a minute), %lu hitches, highest %d (height "
                          "units)", i, metric[i].steps / 60, metric[i].jumps, metric[i].jumps * 3600.0 / metric[i].steps,
                          metric[i].hitches, metric[i].top);
+        char owners[RIDERS * 6 + 1], *at = owners;   /* (both PCs should log the same table) */
+        for (int i = 0; i < RIDERS; ++i)
+            if (g_abNetworkRacerOwner[i] != -1) at += sprintf(at, " %d:%d", i, g_abNetworkRacerOwner[i]);
+        *at = 0;
+        shim_log("net metric: AI owners (rider:owner)%s", owners[0] ? owners : " none");
     }
 }
 

@@ -14,6 +14,7 @@ struct okplay_winsock_table;   /* okplay_game.h */
 bool rr95_okplay_startup(RRSettings *settings);
 bool rr95_okplay_enabled(void);            /* the switch */
 bool rr95_okplay_select(bool value);       /* Options: saved; turning it on loads okplay now, off takes effect next start */
+bool rr95_okplay_available(void);          /* okplay.dll is beside rr95.exe */
 bool rr95_okplay_loaded(void);             /* okplay.dll is in and answered the game API */
 bool rr95_okplay_routing(void);            /* Oldkid.net Online or LAN picked in the connection menu */
 const struct okplay_winsock_table *rr95_okplay_winsock(void);   /* NULL = Windows' Winsock */

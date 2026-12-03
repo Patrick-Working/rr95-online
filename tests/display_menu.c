@@ -58,6 +58,11 @@ bool rr95_hq_music_select(bool value)
 }
 bool rr95_skip_intro_enabled(void) { return skip_intro; }
 bool rr95_background_game_enabled(void) { return background_game; }
+/* enhanced netcode (src/features/okplay.c): Options > Gameplay > Online Play */
+static bool netcode_enhanced;
+bool rr95_okplay_enabled(void) { return netcode_enhanced; }
+bool rr95_okplay_available(void) { return true; }
+bool rr95_okplay_select(bool value) { netcode_enhanced = value; return true; }
 bool rr95_skip_intro_select(bool value)
 {
     if (fail_feature) { fail_feature = false; return false; }
@@ -1855,7 +1860,7 @@ static void test_options_categories(const char *font_directory)
     videos_missing = showroom_missing = 0;
     fail_feature = fail_sharp = false;
     static const uint32_t root[] = {RR95_OPTIONS_DISPLAY, RR95_OPTIONS_AUDIO, RR95_OPTIONS_GAMEPLAY,
-        RR95_OPTIONS_VIDEOS, 0x6c000000u, 0x71000000u, RR95_OPTIONS_DONE};
+        RR95_OPTIONS_VIDEOS, 0x6b000010u, 0x6c000000u, 0x71000000u, RR95_OPTIONS_DONE};
     static const uint32_t display[] = {72, 396, 0x70000000u, 0x70000001u, 0x70000002u, 0x7e000008u,
         RR95_OPTIONS_WIDESCREEN, 0x7e000000u, RR95_OPTIONS_MENU_ART, RR95_OPTIONS_HIGH_RES_FONT, 0x79000000u,
         RR95_OPTIONS_DONE};
@@ -1923,9 +1928,15 @@ static void test_options_categories(const char *font_directory)
         rr95_display_menu_prepare(MENU_SCREEN_RESTROOM);
         rr95_display_menu_prepare(MENU_SCREEN_GRAPHICS);
         controls = g_aMenuScreens[MENU_SCREEN_GRAPHICS].pControls;
-        check_category_rows(root, 7, dc);
-        CHECK(controls[6].nNextScreen == MENU_SCREEN_RESTROOM && !controls[6].pCallback);
+        check_category_rows(root, 8, dc);
+        CHECK(controls[7].nNextScreen == MENU_SCREEN_RESTROOM && !controls[7].pCallback);
         CHECK(!strcmp(rr95_display_menu_text(find_row(0x6c000000u)->dwCtrlId), "Achievements"));
+        MenuControl *netcode = find_row(0x6b000010u);   /* Online Play: Original / Enhanced (okplay.dll) */
+        CHECK(netcode && !strcmp(rr95_display_menu_text(netcode->dwCtrlId), rr_display_text(RR_TEXT_NETCODE)));
+        click(netcode); CHECK(shown_count == 3 && focus_index == 1);
+        click(&shown[2]); CHECK(!shown && netcode_enhanced);
+        click(netcode); CHECK(shown_count == 3 && focus_index == 2);
+        click(&shown[1]); CHECK(!shown && !netcode_enhanced);
         int runs = achievement_runs;
         click(find_row(0x6c000000u));
         CHECK(achievement_runs == runs + 1 && !shown);
@@ -2059,7 +2070,7 @@ static void test_options_categories(const char *font_directory)
             }
             category_transition(&controls[counts[page] - 1]);
             CHECK(g_aMenuScreens[MENU_SCREEN_GRAPHICS].nFocus == page);
-            check_category_rows(root, 7, dc);
+            check_category_rows(root, 8, dc);
         }
     }
     SelectObject(dc, font);
@@ -2485,6 +2496,7 @@ static void test_options_categories(const char *font_directory)
     CHECK(background && background == find_row(0x7f000000u) + 1 && background[1].dwCtrlId == RR95_OPTIONS_DONE);
     click(background); CHECK(shown_count == 3); click(&shown[0]);
     CHECK(!strcmp(rr95_display_menu_text(background->dwCtrlId), "Game In Background"));
+
     CHECK(!strcmp(rr95_display_menu_text(background->dwHelpId), rr_display_text(RR_TEXT_BACKGROUND_GAME_HELP)));
     int background_rows = 0;
     for (int i = 0; i < g_aMenuScreens[MENU_SCREEN_GRAPHICS].nCount - 1; ++i) {
@@ -2561,7 +2573,7 @@ static void test_options_categories(const char *font_directory)
     click(&shown[3]); CHECK(!shown && videos_choice == 2 && showroom_choice == 2);
     click(find_row(0x75000002u)); CHECK(shown_count == 3); click(&shown[0]);
     category_transition(find_row(RR95_OPTIONS_DONE));
-    CHECK(g_aMenuScreens[MENU_SCREEN_GRAPHICS].nCount == 8 && find_row(0x71000000u));
+    CHECK(g_aMenuScreens[MENU_SCREEN_GRAPHICS].nCount == 9 && find_row(0x71000000u));
     CHECK(!strcmp(rr95_display_menu_text(find_row(0x71000000u)->dwCtrlId), "Language & Units"));
     click(find_row(0x71000000u)); CHECK(shown_count == 12); click(&shown[9]);
     opponents_on = bike_available = false;
@@ -2638,11 +2650,11 @@ int main(int argc, char **argv)
     g_graphicsControls[6].nNextScreen = MENU_SCREEN_RESTROOM;
     rr95_display_menu_prepare(MENU_SCREEN_GRAPHICS);
     controls = g_aMenuScreens[MENU_SCREEN_GRAPHICS].pControls;
-    CHECK(g_aMenuScreens[MENU_SCREEN_GRAPHICS].nCount == 8 && controls != g_graphicsControls);
-    CHECK(controls[6].dwCtrlId == RR95_OPTIONS_DONE && controls[6].nNextScreen == MENU_SCREEN_RESTROOM);
-    for (int i = 0; i < 7; ++i) {
+    CHECK(g_aMenuScreens[MENU_SCREEN_GRAPHICS].nCount == 9 && controls != g_graphicsControls);
+    CHECK(controls[7].dwCtrlId == RR95_OPTIONS_DONE && controls[7].nNextScreen == MENU_SCREEN_RESTROOM);
+    for (int i = 0; i < 8; ++i) {
         CHECK(controls[i].nY + controls[i].nH <= 480);
-        CHECK(controls[i].abNav[2] < 7 && controls[i].abNav[3] < 7);
+        CHECK(controls[i].abNav[2] < 8 && controls[i].abNav[3] < 8);
         CHECK(controls[controls[i].abNav[3]].abNav[2] == i);
         if (i) CHECK(controls[i].nY >= controls[i - 1].nY + controls[i - 1].nH);
     }

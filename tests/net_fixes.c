@@ -8,6 +8,8 @@
 
 void shim_log(const char *format, ...) { (void)format; }
 
+signed char g_abNetworkRacerOwner[16];   /* (the game's table) */
+
 static int failures;
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); ++failures; } } while (0)
 

@@ -43,6 +43,7 @@ and more ways to customize your rider and your races.
 
 - **Controls:** Xbox and PlayStation controllers work out of the box with the Anniversary layout, vibration and matching on-screen button prompts. Use the taunt button to rile up a nearby rival.
 - **Saves:** preview each Big Game career's rider, bike, level and cash when you save or load.
+- **Online play:** race Mano-à-Mano over the internet or your LAN through [Oldkid.net Online Play](docs/ONLINE_PLAY.md), with smoother riders at internet delays. Optional.
 - **Gameplay:** choose colors for your biker and bike, then ride solo without a cop in sight or start behind 250 rivals itching for a fight. Beat them all to earn the *Crowd Control* achievement.
 
 #### Fixes and setup

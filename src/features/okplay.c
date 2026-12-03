@@ -8,6 +8,7 @@
 #include "../shim/shim.h"
 #include "MENU.H"
 #include "lan_lobby_screen.h"
+#include "../app/display_strings.h"
 
 void shim_log(const char *format, ...);
 
@@ -119,29 +120,42 @@ bool rr95_okplay_enabled(void) { return enabled; }
 
 bool rr95_okplay_select(bool value)
 {
+    if (value && !load()) return false;   /* (no okplay.dll beside rr95.exe: Enhanced can't be picked) */
     if (!rr_feature_flag_save(store, "RR95EnhancedNetcode", value)) return false;
     enabled = value;
-    if (value) load();
-    shim_log("okplay: enhanced netcode %s%s", value ? "on" : "off", !value && dll ? " (after a restart)" : "");
+    mode = OKPLAY_MODE_ORIGINAL;   /* (picked again in the connection menu) */
+    shim_log("okplay: enhanced netcode %s", value ? "on" : "off");
     return true;
+}
+
+bool rr95_okplay_available(void)   /* okplay.dll is beside rr95.exe (Options greys Enhanced out without it) */
+{
+    char path[MAX_PATH];
+    DWORD length = GetModuleFileNameA(NULL, path, sizeof path);
+    char *slash = length && length < sizeof path ? strrchr(path, '\\') : NULL;
+    if (!slash || (size_t)(slash - path) + sizeof "okplay.dll" >= sizeof path) return false;
+    strcpy(slash + 1, "okplay.dll");
+    return dll || GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
 }
 
 bool rr95_okplay_loaded(void) { return dll != NULL; }
 
-bool rr95_okplay_routing(void) { return dll && (mode == OKPLAY_MODE_ONLINE || mode == OKPLAY_MODE_LAN); }
+static bool on(void) { return enabled && dll; }   /* (switched off in Options: the original game, okplay idle) */
 
-const okplay_winsock_table *rr95_okplay_winsock(void) { return dll ? &table : NULL; }
+bool rr95_okplay_routing(void) { return on() && (mode == OKPLAY_MODE_ONLINE || mode == OKPLAY_MODE_LAN); }
 
-uint32_t rr95_okplay_my_address(void) { return dll ? api_address() : 0; }
+const okplay_winsock_table *rr95_okplay_winsock(void) { return on() ? &table : NULL; }
 
-int rr95_okplay_menu_rows(void) { return dll ? 6 : 4; }
+uint32_t rr95_okplay_my_address(void) { return on() ? api_address() : 0; }
+
+int rr95_okplay_menu_rows(void) { return on() ? 6 : 4; }
 
 static MenuControl host_rows[6], join_rows[6];
 
 void *rr95_okplay_popup(void *base, int host)
 {
     MenuControl *row = host ? host_rows : join_rows;
-    if (!dll) return base;
+    if (!on()) return base;
     memcpy(row, base, 4 * sizeof *row);   /* header, Modem, TCP/IP, IPX as the game (and rr95) set them up */
     /* the level popup's 5-row layout: rows 36 apart from y 126; up/down wrap */
     for (int i = 0; i <= 5; ++i) {
@@ -164,13 +178,13 @@ void *rr95_okplay_popup(void *base, int host)
 
 int rr95_okplay_focus(int transport_row)
 {
-    if (!dll) return transport_row;
+    if (!on()) return transport_row;
     return mode == OKPLAY_MODE_ONLINE ? RR95_OKPLAY_ROW_ONLINE : mode == OKPLAY_MODE_LAN ? RR95_OKPLAY_ROW_LAN : last_row;
 }
 
 int rr95_okplay_pick(int row)
 {
-    if (!dll) return row;
+    if (!on()) return row;
     int picked = row == RR95_OKPLAY_ROW_ONLINE ? OKPLAY_MODE_ONLINE : row == RR95_OKPLAY_ROW_LAN ? OKPLAY_MODE_LAN
                                                                                                : OKPLAY_MODE_ORIGINAL;
     InterlockedExchange(&mode, picked);
@@ -188,7 +202,7 @@ int rr95_okplay_pick_host(int row)
     if (rr95_okplay_routing()) {
         char typed[sizeof host_password];
         /* (Cancel = an open game, as okplay's own box: hosting goes on) */
-        if (rr95_lan_password_box("A password for your game (optional) - leave it empty and anyone can join.", typed,
+        if (rr95_lan_password_box(rr_display_text(RR_TEXT_HOST_PASSWORD), typed,
                                   sizeof typed))
             snprintf(host_password, sizeof host_password, "%s", typed);
         SecureZeroMemory(typed, sizeof typed);
@@ -200,13 +214,13 @@ int rr95_okplay_pick_host(int row)
 const char *rr95_okplay_text(int kind)
 {
     switch (kind) {
-    case OKPLAY_UI_WRONG_PASSWORD: return "Wrong password - try again.";
-    case OKPLAY_UI_PASSWORD_NEEDED: return "This game has a password. Type it to join.";
-    case OKPLAY_UI_UPDATE: return "A newer Oldkid.net Online Play is out - get it at oldkid.net.";
-    case OKPLAY_UI_SERVER_DOWN: return "Can't reach the Oldkid.net Online Play server right now.";
-    case OKPLAY_UI_NO_NETWORK: return "TCP/IP networking isn't working on this PC.";
-    case OKPLAY_UI_NO_ANSWER: return "No answer from the host.";
-    case OKPLAY_UI_GAME_FULL: return "That game is full.";
+    case OKPLAY_UI_WRONG_PASSWORD: return rr_display_text(RR_TEXT_WRONG_PASSWORD);
+    case OKPLAY_UI_PASSWORD_NEEDED: return rr_display_text(RR_TEXT_PASSWORD_NEEDED);
+    case OKPLAY_UI_UPDATE: return rr_display_text(RR_TEXT_OKPLAY_UPDATE);
+    case OKPLAY_UI_SERVER_DOWN: return rr_display_text(RR_TEXT_OKPLAY_SERVER_DOWN);
+    case OKPLAY_UI_NO_NETWORK: return rr_display_text(RR_TEXT_NO_NETWORK);
+    case OKPLAY_UI_NO_ANSWER: return rr_display_text(RR_TEXT_HOST_SILENT);
+    case OKPLAY_UI_GAME_FULL: return rr_display_text(RR_TEXT_GAME_FULL);
     default: return "";
     }
 }
@@ -215,7 +229,7 @@ int rr95_okplay_poll(char *text, int bytes, uint32_t *address)
 {
     char a[64], b[64];
     if (text && bytes) text[0] = 0;
-    if (!dll || !rr95_okplay_routing()) return 0;
+    if (!on() || !rr95_okplay_routing()) return 0;
     int kind = api_take(a, sizeof a, b, sizeof b);
     if (!kind || kind == OKPLAY_UI_CRASH_REPORT || kind == OKPLAY_UI_CONN_REPORTS) return 0;   /* (okplay_watch's) */
     api_answer(kind, 0);
@@ -228,18 +242,18 @@ int rr95_okplay_poll(char *text, int bytes, uint32_t *address)
 bool rr95_okplay_locked(uint32_t address)
 {
     okplay_room room;
-    return dll && rr95_okplay_routing() && address && api_room(address, &room) && room.locked;
+    return on() && rr95_okplay_routing() && address && api_room(address, &room) && room.locked;
 }
 
 void rr95_okplay_join_password(uint32_t address, const char *typed)
 {
-    if (dll && address) api_join_password(address, typed);
+    if (on() && address) api_join_password(address, typed);
 }
 
 int rr95_okplay_join_status(uint32_t address)
 {
     /* (an okplay.dll without the call: the game's join finds out, as okplay's other games do) */
-    return dll && api_join_status ? api_join_status(address) : 1;
+    return on() && api_join_status ? api_join_status(address) : 1;
 }
 
 bool rr95_okplay_notice(const char *text)
@@ -256,16 +270,16 @@ const char *rr95_okplay_mode_name(void)
 bool rr95_okplay_online(void) { return rr95_okplay_routing() && mode == OKPLAY_MODE_ONLINE; }
 
 /* the netcode fixes (net_fixes.c): okplay keeps the maths and the settings, rr95 calls them at the game's hook points */
-int rr95_okplay_rr_fixes(void) { return dll && api_rr_fixes ? api_rr_fixes() : -1; }
+int rr95_okplay_rr_fixes(void) { return on() && api_rr_fixes ? api_rr_fixes() : -1; }
 
 void rr95_okplay_rr_report(int rider, int32_t step, int32_t across, int32_t height, uint32_t now)
 {
-    if (dll && api_rr_fixes) api_rr_report(rider, step, across, height, now);
+    if (on() && api_rr_fixes) api_rr_report(rider, step, across, height, now);
 }
 
-uint32_t rr95_okplay_rr_pre(int rider, uint32_t now) { return dll && api_rr_fixes ? api_rr_pre(rider, now) : now; }
+uint32_t rr95_okplay_rr_pre(int rider, uint32_t now) { return on() && api_rr_fixes ? api_rr_pre(rider, now) : now; }
 
 void rr95_okplay_rr_post(int rider, int32_t *pose, uint32_t now, int ai)
 {
-    if (dll && api_rr_fixes) api_rr_post(rider, pose, now, ai);
+    if (on() && api_rr_fixes) api_rr_post(rider, pose, now, ai);
 }

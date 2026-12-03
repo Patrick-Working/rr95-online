@@ -63,6 +63,11 @@ bool rr95_hq_music_select(bool value)
 }
 bool rr95_skip_intro_enabled(void) { return skip_intro; }
 bool rr95_background_game_enabled(void) { return background_game; }
+/* enhanced netcode (src/features/okplay.c): Options > Gameplay > Online Play */
+static bool netcode_enhanced;
+bool rr95_okplay_enabled(void) { return netcode_enhanced; }
+bool rr95_okplay_available(void) { return true; }
+bool rr95_okplay_select(bool value) { netcode_enhanced = value; return true; }
 bool rr95_skip_intro_select(bool value) { skip_intro = value; return true; }
 bool rr95_background_game_select(bool value) { background_game = value; return true; }
 static bool klub_grudge = true;
@@ -914,7 +919,7 @@ static void test_options_layout(void)
     rr95_display_menu_prepare(MENU_SCREEN_RESTROOM);
     SwitchScreen(MENU_SCREEN_GRAPHICS);
     CHECK(g_aMenuScreens[MENU_SCREEN_GRAPHICS].pControls[0].dwCtrlId == RR95_OPTIONS_DISPLAY);
-    CHECK(find_parent(0x71000000u) == 5);
+    CHECK(find_parent(0x71000000u) == 6);   /* (Display, Audio, Gameplay, Videos, Online Play, Achievements, Language) */
     for (int method = 0; method < 3; ++method) cancel_popup(find_parent(0x71000000u), method, false, true);
     bike_available = true;
     for (int method = 0; method < 3; ++method) cancel_popup(find_parent(0x73000000u), method, false, true);
@@ -1125,7 +1130,7 @@ static void test_category_navigation(void)
     for (int method = 0; method < 3; ++method) {
         for (int category = 0; category < 4; ++category) {
             MenuScreenState *screen = &g_aMenuScreens[MENU_SCREEN_GRAPHICS];
-            CHECK(screen->nCount == 8 && screen->pControls[category].dwCtrlId == RR95_OPTIONS_DISPLAY + (unsigned)category);
+            CHECK(screen->nCount == 9 && screen->pControls[category].dwCtrlId == RR95_OPTIONS_DISPLAY + (unsigned)category);
             HWND selected = screen->pControls[category].hWnd;
             SetFocus(selected);
             SendMessageA(selected, WM_KEYDOWN, VK_RETURN, 0);
@@ -1147,7 +1152,7 @@ static void test_category_navigation(void)
                 SendMessageA(target, WM_KEYUP, key, 0);
             }
             pump();
-            CHECK(screen->nCount == 8 && screen->pControls[0].dwCtrlId == RR95_OPTIONS_DISPLAY);
+            CHECK(screen->nCount == 9 && screen->pControls[0].dwCtrlId == RR95_OPTIONS_DISPLAY);
             CHECK(g_pFocusedDialogItem == &screen->pControls[category] && GetFocus() == screen->pControls[category].hWnd);
             CHECK(!strcmp(rr95_display_menu_heading(394), rr_display_text(RR_TEXT_OPTIONS)));
         }
