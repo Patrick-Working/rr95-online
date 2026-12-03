@@ -10,6 +10,7 @@
 #include "paint.h"
 #include "lan_lobby_screen.h"
 #include "okplay.h"
+#include "osk.h"
 #include "panel_input.h"
 #include "../compat/lan_lobby_bridge.h"
 #include "../app/display_strings.h"
@@ -21,7 +22,7 @@
 
 enum { PANEL_NONE, PANEL_LIST, PANEL_MESSAGE, PANEL_PASSWORD };
 enum { FONT_BOLD, FONT_REGULAR, FONT_COUNT, FONT_CACHE = 8 };
-enum { HIT_NONE, HIT_ROW, HIT_OK, HIT_CANCEL };
+enum { HIT_NONE, HIT_ROW, HIT_OK, HIT_CANCEL, HIT_KEY };
 enum { MAX_HITS = 48, VISIBLE_ROWS = 7, GAME_WIDTH = 640, GAME_HEIGHT = 480 };
 enum { KEY_GLYPH_UP = 0x94, KEY_GLYPH_DOWN = 0x96 };
 
@@ -57,6 +58,7 @@ static struct {
     uint64_t notice_until;
     uint64_t keys_quiet_until;       /* the key that closed the password panel must not also answer the message */
     uint32_t checking;               /* a join password is with the host: the message waits for its answer */
+    RROsk osk;                       /* the password panel's on-screen keyboard (shown when a controller is in use) */
     uint64_t check_started;
     int notice_floor;                /* the list's footer line: the banner's bottom edge (0: the screen's) */
     RosterNode **roster;
@@ -490,13 +492,67 @@ static int password_hints(int x, int y, bool draw)
     return x - start;
 }
 
+/* a controller button and what it does, under the on-screen keyboard */
+static int pad_hint(int x, int y, uint8_t code, const char *fallback, uint32_t color, const char *label, int kind,
+                    bool draw)
+{
+    int start = x, gw = glyph(x, y, code, false, draw);
+    x += gw ? gw : pad_button(x, y, fallback, color, draw);
+    x += U(6);
+    int w = text_width(label, FONT_REGULAR, U(16));
+    if (draw) text(label, x, y, x + w + U(2), y + U(22), FONT_REGULAR, U(16), 0xffd8d8e0u, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    x += w;
+    if (draw && kind != HIT_NONE) add_hit(start - U(4), y - U(4), x + U(4), y + U(26), kind, 0);
+    return x - start;
+}
+
+static int osk_hints(int x, int y, bool draw)
+{
+    int start = x, gap = U(16);
+    bool ps = playstation();
+    x += pad_hint(x, y, RR_JOY_X, ps ? "[]" : "X", 0xff3a6ac8u, rr_display_text(RR_TEXT_OSK_DELETE), HIT_NONE, draw) + gap;
+    x += pad_hint(x, y, RR_JOY_Y, ps ? "/\\" : "Y", 0xffd0a020u, state.osk.caps ? "abc" : "ABC", HIT_NONE, draw) + gap;
+    x += pad_hint(x, y, RR_JOY_START, ps ? "Options" : "Start", 0xff50505au, locale(205), HIT_OK, draw) + gap;
+    x += pad_hint(x, y, RR_JOY_B, ps ? "O" : "B", 0xffc8433au, locale(204), HIT_CANCEL, draw);
+    return x - start;
+}
+
+/* the on-screen keyboard: A types the highlighted key (the mouse can click one) */
+static void draw_osk(int x0, int y0, int width)
+{
+    int gap = U(4), key_h = U(30), cell = (width + gap) / RR95_OSK_COLS;
+    char hl_c;
+    int hl_first, hl_span;
+    rr95_osk_key(&state.osk, state.osk.row, state.osk.col, &hl_c, &hl_first, &hl_span);
+    for (int row = 0; row < RR95_OSK_ROWS; ++row)
+        for (int col = 0; col < RR95_OSK_COLS;) {
+            char c;
+            int first, span;
+            RROskKind kind = rr95_osk_key(&state.osk, row, col, &c, &first, &span);
+            int kx = x0 + first * cell, ky = y0 + row * (key_h + gap), kw = span * cell - gap;
+            bool lit = row == state.osk.row && first == hl_first;
+            fill_rounded(kx, ky, kw, key_h, U(5), lit ? 0xff3a3a44u : 0xff1e1e26u);
+            stroke_rounded(kx, ky, kw, key_h, U(5), rr95_at_least_one(U(lit ? 2 : 1)), lit ? YELLOW : 0xff3a3a44u);
+            char one[2] = {c, 0};
+            const char *label = kind == RR95_OSK_CHAR ? one : kind == RR95_OSK_SHIFT ? (state.osk.caps ? "abc" : "ABC") :
+                                kind == RR95_OSK_SPACE ? rr_display_text(RR_TEXT_OSK_SPACE) :
+                                kind == RR95_OSK_DELETE ? rr_display_text(RR_TEXT_OSK_DELETE) : locale(205);
+            text(label, kx, ky, kx + kw, ky + key_h, kind == RR95_OSK_CHAR ? FONT_BOLD : FONT_REGULAR,
+                 kind == RR95_OSK_CHAR ? U(19) : U(16), WHITE, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            add_hit(kx, ky, kx + kw, ky + key_h, HIT_KEY, row * 16 + first);
+            col = first + span;
+        }
+}
+
 /* enhanced netcode: a password typed in the game's own panel (host or join) - no window of its own */
 static void draw_password(void)
 {
-    int w = U(400), pad = U(22), body_px = U(19), field_h = U(36), hint_h = U(26);
+    bool osk = state.pad_mode;   /* (a controller: the on-screen keyboard under the field) */
+    int w = U(osk ? 460 : 400), pad = U(22), body_px = U(19), field_h = U(36), hint_h = U(26);
+    int osk_h = osk ? RR95_OSK_ROWS * (U(30) + U(4)) + U(10) : 0;
     if (w > canvas_width - U(20)) w = canvas_width - U(20);
     int body_h = text_height(state.prompt, w - 2 * pad, FONT_REGULAR, body_px);
-    int h = pad + body_h + U(14) + field_h + U(18) + hint_h + pad;
+    int h = pad + body_h + U(14) + field_h + U(18) + osk_h + hint_h + pad;
     int x = (canvas_width - w) / 2, y = (canvas_height - h) / 2;
     fill_rounded(x, y, w, h, U(9), 0xfa121216u);
     stroke_rounded(x, y, w, h, U(9), rr95_at_least_one(U(1.5)), 0xff55555fu);
@@ -509,6 +565,12 @@ static void draw_password(void)
     snprintf(shown, sizeof shown, "%s_", state.password);
     text(shown, x + pad + U(10), fy, x + w - pad - U(10), fy + field_h, FONT_BOLD, U(20), WHITE,
          DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    if (osk) {
+        draw_osk(x + pad, fy + field_h + U(14), w - 2 * pad);
+        int hy = fy + field_h + U(18) + osk_h, hw = osk_hints(0, hy, false);
+        osk_hints(x + (w - hw) / 2, hy, true);
+        return;
+    }
     int hy = fy + field_h + U(18), hw = password_hints(0, hy, false);
     password_hints(x + (w - hw) / 2, hy, true);
 }
@@ -683,9 +745,28 @@ static void sync_mode(void)
     }
 }
 
+static void osk_press(void)
+{
+    if (rr95_osk_press(&state.osk, state.password, sizeof state.password) == RR95_OSK_DONE) confirm();
+    changed();
+}
+
 static void apply_pad(PanelPadStep step)
 {
     sync_mode();
+    if (state.panel == PANEL_PASSWORD) {   /* the on-screen keyboard */
+        if (step.dx || step.dy) {
+            rr95_osk_move(&state.osk, step.dx, step.dy);
+            changed();
+        }
+        uint32_t pressed = step.pressed;
+        if (pressed & (1u << RR_PAD_SOUTH)) osk_press();
+        else if (pressed & (1u << RR_PAD_WEST)) { rr95_osk_delete(state.password); changed(); }
+        else if (pressed & (1u << RR_PAD_NORTH)) { state.osk.caps = !state.osk.caps; changed(); }
+        else if (pressed & (1u << RR_PAD_START)) confirm();
+        else if (pressed & ((1u << RR_PAD_EAST) | (1u << RR_PAD_BACK))) cancel();
+        return;
+    }
     if (step.dx || step.dy) move(step.dy ? step.dy : step.dx);
     uint32_t pressed = step.pressed;
     if (!pressed) return;
@@ -723,6 +804,10 @@ static void perform(int kind, int value)
         confirm();
     } else if (kind == HIT_CANCEL) {
         cancel();
+    } else if (kind == HIT_KEY && state.panel == PANEL_PASSWORD) {
+        state.osk.row = value / 16;
+        state.osk.col = value % 16;
+        osk_press();
     }
 }
 
@@ -828,6 +913,7 @@ static void tick(void)
             state.password[0] = 0;
             state.password_address = address;
             state.password_in_message = true;
+            rr95_osk_reset(&state.osk);
             state.panel = PANEL_PASSWORD;
             changed();
         } else if (kind) {
@@ -1033,6 +1119,7 @@ bool rr95_lan_password_box(const char *prompt, char *out, size_t bytes)
     state.password[0] = 0;
     state.password_in_message = false;
     state.password_ok = false;
+    rr95_osk_reset(&state.osk);
     state.panel = PANEL_PASSWORD;
     shim_log("lan lobby: asking for a password");
     run();

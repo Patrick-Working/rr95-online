@@ -146,7 +146,7 @@ add_library(rr95_shim OBJECT
     src/features/build_info.c src/features/save_slots.c src/features/panel_kit.c src/features/panel_input.c src/features/save_screen.c src/features/grudges.c src/features/grudge_sheet.c
     src/features/rider_livery.c src/features/rider_colors.c src/features/rider_colors_race.c src/features/rider_colors_screen.c
     src/features/achievements.c src/features/achievements_race.c src/features/achievements_runtime.c src/features/achievements_screen.c
-    src/features/lan_adapter.c src/features/lan_lobby.c src/features/lan_lobby_screen.c src/features/okplay.c src/features/okplay_net.c src/features/net_fixes.c src/features/course_map.c
+    src/features/lan_adapter.c src/features/lan_lobby.c src/features/lan_lobby_screen.c src/features/okplay.c src/features/okplay_net.c src/features/net_fixes.c src/features/osk.c src/features/course_map.c
     src/features/course_map_layer.c
 )
 target_link_libraries(rr95_shim PRIVATE rr95_api SDL3::SDL3)
@@ -626,6 +626,8 @@ if(BUILD_TESTING)
         LIBRARIES rr95_settings ws2_32 iphlpapi ARGS "${CMAKE_CURRENT_BINARY_DIR}/lan-adapter.ini")
     rr95_add_unit_test(rr95_lan_lobby_tests NAME lan_lobby SOURCES tests/lan_lobby.c src/features/lan_lobby.c)
     rr95_add_unit_test(rr95_net_fixes_tests NAME net_fixes SOURCES tests/net_fixes.c src/features/net_fixes.c)
+    rr95_add_unit_test(rr95_osk_tests NAME osk SOURCES tests/osk.c src/features/osk.c)
+    set_source_files_properties(tests/osk.c src/features/osk.c PROPERTIES COMPILE_OPTIONS -Werror)
     set_source_files_properties(tests/net_fixes.c src/features/net_fixes.c PROPERTIES COMPILE_OPTIONS -Werror)
 
     rr95_add_unit_test(rr95_clouds_tests NAME clouds SOURCES tests/clouds.c src/features/clouds.c

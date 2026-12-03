@@ -23,7 +23,9 @@ on the Bulletin Board.
 
 **Passwords.** When you host on an Oldkid.net row, rr95 asks for an optional password (leave it empty for an open
 game). Locked games are marked in the race list. Joining one asks for the password, and rr95 checks it with the host
-before the game joins, so a wrong password just asks again.
+before the game joins, so a wrong password just asks again. With a controller, an on-screen keyboard
+appears under the field: A types the highlighted key, X deletes, Y switches to capitals and symbols, Start confirms
+and B cancels.
 
 **Messages** from okplay (room server unreachable, a newer okplay, no answer from the host) show in the game's own
 panels. Nothing opens a Windows box.
