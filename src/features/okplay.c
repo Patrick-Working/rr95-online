@@ -17,7 +17,6 @@ static bool enabled;
 static HMODULE dll;
 static okplay_winsock_table table;
 static volatile LONG mode;          /* OKPLAY_MODE_* the menu picked last, 0 = none yet */
-static int last_row = 2;            /* the menu opens on the last pick (TCP/IP the first time) */
 
 static void (*api_ingame)(int);
 static void (*api_mode)(int);
@@ -148,38 +147,38 @@ const okplay_winsock_table *rr95_okplay_winsock(void) { return on() ? &table : N
 
 uint32_t rr95_okplay_my_address(void) { return on() ? api_address() : 0; }
 
-int rr95_okplay_menu_rows(void) { return on() ? 6 : 4; }
+/* With Enhanced on, the connection popup lists only "Oldkid.net Online" and "Oldkid.net LAN" (owner, 12-03): Modem,
+ * TCP/IP and IP/X are the original game's, and Original in Options gives them back. The popup is the header and
+ * the two rows; a picked row hands the game its nNextScreen, so the rows keep RR95_OKPLAY_ROW_ONLINE/LAN. */
+int rr95_okplay_menu_rows(void) { return on() ? 3 : 4; }
 
-static MenuControl host_rows[6], join_rows[6];
+static MenuControl host_rows[3], join_rows[3];
 
 void *rr95_okplay_popup(void *base, int host)
 {
     MenuControl *row = host ? host_rows : join_rows;
     if (!on()) return base;
-    memcpy(row, base, 4 * sizeof *row);   /* header, Modem, TCP/IP, IPX as the game (and rr95) set them up */
-    /* the level popup's 5-row layout: rows 36 apart from y 126; up/down wrap */
-    for (int i = 0; i <= 5; ++i) {
-        if (i >= 4) {
-            row[i] = row[2];   /* (TCP/IP's look and callback) */
-            row[i].nNextScreen = i;
-            row[i].dwCtrlId = i == RR95_OKPLAY_ROW_ONLINE ? RR95_OKPLAY_LABEL_ONLINE : RR95_OKPLAY_LABEL_LAN;
-            row[i].bEnabled = 1;
-        }
+    const MenuControl *game = base;   /* header, Modem, TCP/IP, IPX as the game (and rr95) set them up */
+    row[0] = game[0];
+    row[0].hWnd = 0;
+    for (int i = 1; i <= 2; ++i) {
+        row[i] = game[2];   /* (TCP/IP's look and callback) */
         row[i].hWnd = 0;
-        if (!i) continue;
+        row[i].nNextScreen = i == 1 ? RR95_OKPLAY_ROW_ONLINE : RR95_OKPLAY_ROW_LAN;
+        row[i].dwCtrlId = i == 1 ? RR95_OKPLAY_LABEL_ONLINE : RR95_OKPLAY_LABEL_LAN;
+        row[i].bEnabled = 1;
         row[i].nY = 126 + (i - 1) * 36;
-        BYTE up = (BYTE)(i == 1 ? 5 : i - 1), down = (BYTE)(i == 5 ? 1 : i + 1);
+        BYTE other = (BYTE)(i == 1 ? 2 : 1);   /* (up/down: the other row) */
         row[i].abNav[0] = row[i].abNav[1] = (BYTE)i;
-        row[i].abNav[2] = row[i].abNav[5] = up;
-        row[i].abNav[3] = row[i].abNav[4] = down;
+        row[i].abNav[2] = row[i].abNav[3] = row[i].abNav[4] = row[i].abNav[5] = other;
     }
     return row;
 }
 
-int rr95_okplay_focus(int transport_row)
+int rr95_okplay_focus(int transport_row)   /* (a position in the popup: 1 = Online, 2 = LAN) */
 {
     if (!on()) return transport_row;
-    return mode == OKPLAY_MODE_ONLINE ? RR95_OKPLAY_ROW_ONLINE : mode == OKPLAY_MODE_LAN ? RR95_OKPLAY_ROW_LAN : last_row;
+    return mode == OKPLAY_MODE_LAN ? 2 : 1;
 }
 
 extern BYTE g_abLocalPlayer[32], g_bUnsavedChanges;
@@ -213,7 +212,6 @@ int rr95_okplay_pick(int row)
                                                                                                : OKPLAY_MODE_ORIGINAL;
     InterlockedExchange(&mode, picked);
     api_mode(picked);
-    if (picked == OKPLAY_MODE_ORIGINAL) last_row = row;
     shim_log("okplay: connection menu - %s", picked == OKPLAY_MODE_ONLINE ? "Oldkid.net Online" :
              picked == OKPLAY_MODE_LAN ? "Oldkid.net LAN" : "the game's own");
     if (picked == OKPLAY_MODE_ONLINE) ask_name();

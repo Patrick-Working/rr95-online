@@ -18,10 +18,12 @@ other riders move smoothly at internet delays. It is optional: with it off, rr95
 
 ## Race
 
-In **Mano-à-Mano**, Host or Join, the connection menu has two more rows:
+In **Mano-à-Mano**, Host or Join, the connection menu lists two rows instead of the game's Modem, TCP/IP and IP/X:
 
 - **Oldkid.net Online** - races over the internet, listed on the Oldkid.net room server. No port forwarding.
 - **Oldkid.net LAN** - races on your own network, no internet needed.
+
+For the game's own connections, set Online Play back to **Original**.
 
 Everything else is the game's own Mano-à-Mano: pick a level, cars and A.I. bikers, then everyone signs up for a race
 on the Bulletin Board.
