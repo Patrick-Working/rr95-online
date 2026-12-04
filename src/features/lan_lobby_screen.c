@@ -410,7 +410,10 @@ static void draw_list(void)
     stroke_rounded(px, py, pw, ph, U(10), rr95_at_least_one(U(1)), 0xff34343cu);
     char title[256];
     const char *mode = rr95_okplay_mode_name();   /* (an Oldkid.net mode: its name, not "TCP/IP") */
-    snprintf(title, sizeof title, locale(412), mode ? mode : locale(state.transport));
+    if (mode)   /* Oldkid.net Online/LAN: "Available Oldkid.net Online Games" (the game's own title is TCP/IP's) */
+        snprintf(title, sizeof title, rr_display_text(RR_TEXT_ONLINE_LIST_TITLE), mode);
+    else
+        snprintf(title, sizeof title, locale(412), locale(state.transport));
     text(title, px + inner, py + U(6), px + pw - inner, py + U(46), FONT_BOLD, U(24), YELLOW,
          DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     fill_rect(px + inner, py + U(50), px + pw - inner, py + U(50) + rr95_at_least_one(U(1)), 0xff2c2c34u);
