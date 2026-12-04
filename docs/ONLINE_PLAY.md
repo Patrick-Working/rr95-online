@@ -5,8 +5,10 @@ other riders move smoothly at internet delays. It is optional: with it off, rr95
 
 ## Turn it on
 
-1. Put `okplay.dll` (okplay wsock 0.3.17 or newer, with the game API) beside `rr95.exe`: from
-   [oldkid.net](https://oldkid.net/aoe2net/) once a release includes it, or built from
+1. Put `okplay.dll` (okplay v0.8.9 / okplay.dll 0.3.17 or newer, with the game API) beside `rr95.exe`:
+   `python scripts/build.py --config Release --with-okplay` does it when you build, or download
+   [okplay.dll](https://github.com/Patrick-Working/okplay/releases/latest/download/okplay.dll) (also in the
+   [oldkid.net](https://oldkid.net/aoe2net/) download's `rr95` folder), or build it from
    [okplay's source](https://github.com/Patrick-Working/okplay) - steps in the [README](../README.md#online-play-build-with-okplay).
    An `okplay.ini` beside it is optional.
 2. In the game: **Restroom > Options > Online Play > Enhanced**. (Or `enhanced_netcode = true` under

@@ -16,6 +16,8 @@ def main():
     parser.add_argument("--target", nargs="+", help="Build an explicit CMake target")
     parser.add_argument("--keep-going", action="store_true", help="Collect all Ninja build failures")
     parser.add_argument("--clean-first", action="store_true", help="Clean build outputs before compiling")
+    parser.add_argument("--with-okplay", action="store_true",
+                        help="Also put the pinned okplay.dll (online play) beside rr95.exe: scripts/get_okplay.py")
     args = parser.parse_args()
     paths_file = ROOT / ".tools/paths.json"
     if not paths_file.is_file():
@@ -43,6 +45,9 @@ def main():
         ctest = Path(paths["cmake"]).with_name("ctest.exe")
         subprocess.run([str(ctest), "--test-dir", str(build), "--output-on-failure"],
                        cwd=ROOT, env=environment, check=True)
+    if args.with_okplay:
+        import get_okplay
+        get_okplay.install(args.config)
 
 
 if __name__ == "__main__":

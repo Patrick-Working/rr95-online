@@ -75,13 +75,23 @@ okplay. rr95 doesn't contain okplay: it loads `okplay.dll` from its own folder w
 newer `okplay.dll` (server changes, netcode fixes) needs no new rr95 build. Without `okplay.dll`, rr95 plays the
 original game's network modes.
 
-**1. Build rr95-online.** Follow [Build rr95 on Windows](docs/BUILDING.md), but take the source from this fork:
-[download it](https://github.com/Patrick-Working/rr95-online/archive/refs/heads/main.zip), or
-`git clone https://github.com/Patrick-Working/rr95-online.git`. You get `build\release\bin\rr95.exe`.
+**1. Build rr95-online with okplay.** Follow [Build rr95 on Windows](docs/BUILDING.md), but take the source from
+this fork ([download it](https://github.com/Patrick-Working/rr95-online/archive/refs/heads/main.zip), or
+`git clone https://github.com/Patrick-Working/rr95-online.git`) and add `--with-okplay` to the build:
 
-**2. Get `okplay.dll`.** It needs okplay with the game API (okplay wsock 0.3.17 or newer):
+```powershell
+python scripts/setup_tools.py
+python scripts/build.py --config Release --with-okplay
+```
 
-- from [oldkid.net](https://oldkid.net/aoe2net/) once a release includes `okplay.dll` (the release after v0.8.8), or
+That also downloads the pinned `okplay.dll` from [okplay's GitHub release](https://github.com/Patrick-Working/okplay/releases),
+checks its SHA-256 and puts it beside `build\release\bin\rr95.exe` (`python scripts/get_okplay.py` does just
+that step). You're ready for step 4.
+
+**2. Or get `okplay.dll` yourself.** Any okplay with the game API works (okplay v0.8.9 / okplay.dll 0.3.17 or newer):
+
+- the newest on its own: [okplay.dll](https://github.com/Patrick-Working/okplay/releases/latest/download/okplay.dll),
+- in the [oldkid.net](https://oldkid.net/aoe2net/) download's `rr95` folder, or
 - build it: install [MSYS2](https://www.msys2.org/), then in an **MSYS2 MINGW32** shell:
 
   ```sh
