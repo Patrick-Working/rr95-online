@@ -349,6 +349,49 @@ static bool current_vk_state(BYTE state[256])
     return true;
 }
 
+/* The character each key-down makes, worked out when the key-down is posted. TranslateMessage runs later, and by
+ * then the same batch of SDL events may already have let go of Shift (a fast typist, a password manager's
+ * auto-type, VirtualBox's typing: "VM" came out "vm"). TranslateMessage takes the oldest matching entry; older
+ * entries nobody translated are dropped with it. */
+enum { TYPED_RING = 64 };
+static struct {
+    uint8_t vk, scan;
+    int8_t count;   /* ToAscii's answer: 1 = a character, 0 = none, -1 = a dead key */
+    BYTE ch;
+} typed[TYPED_RING];
+static unsigned typed_head, typed_count;
+
+static void remember_typed(uint8_t vk, uint16_t scan)
+{
+    BYTE state[256];
+    WORD chars[2] = {0};
+    int count = current_vk_state(state) ? ToAscii(vk, scan & 0xff, state, chars, 0) : 0;
+    if (typed_count == TYPED_RING) {
+        typed_head = (typed_head + 1) % TYPED_RING;
+        --typed_count;
+    }
+    unsigned at = (typed_head + typed_count) % TYPED_RING;
+    typed[at].vk = vk;
+    typed[at].scan = (uint8_t)(scan & 0xff);
+    typed[at].count = (int8_t)(count > 1 ? 0 : count);   /* (two characters: a dead key that didn't combine) */
+    typed[at].ch = (BYTE)chars[0];
+    ++typed_count;
+}
+
+static bool take_typed(uint8_t vk, uint8_t scan, int *count, BYTE *ch)
+{
+    for (unsigned i = 0; i < typed_count; ++i) {
+        unsigned at = (typed_head + i) % TYPED_RING;
+        if (typed[at].vk != vk || typed[at].scan != scan) continue;
+        *count = typed[at].count;
+        *ch = typed[at].ch;
+        typed_head = (at + 1) % TYPED_RING;
+        typed_count -= i + 1;
+        return true;
+    }
+    return false;
+}
+
 static void deliver_key(const RREvent *event)
 {
     bool down = event->type == RR_EVENT_KEY_DOWN;
@@ -382,6 +425,7 @@ static void deliver_key(const RREvent *event)
     UINT message = down ? (system ? WM_SYSKEYDOWN : WM_KEYDOWN) : (system ? WM_SYSKEYUP : WM_KEYUP);
     HWND target = focus_window && window_from_handle(focus_window) ? focus_window : active_root();
     if (target) {
+        if (down) remember_typed(vk, scan);
         post_to_queue(g_shim.main_thread, target, message, vk, lparam);
     }
 }
@@ -764,16 +808,21 @@ static BOOL WINAPI shim_TranslateMessage(const MSG *msg)
     if (!msg || (msg->message != WM_KEYDOWN && msg->message != WM_SYSKEYDOWN)) {
         return FALSE;
     }
-    BYTE state[256];
-    if (!current_vk_state(state)) {
-        return FALSE;
+    int count;
+    BYTE ch;
+    if (!take_typed((uint8_t)msg->wParam, (uint8_t)((msg->lParam >> 16) & 0xff), &count, &ch)) {
+        BYTE state[256];   /* (a key-down rr95 didn't post itself: the keys held now) */
+        if (!current_vk_state(state)) {
+            return FALSE;
+        }
+        WORD chars[2];
+        count = ToAscii((UINT)msg->wParam, (UINT)((msg->lParam >> 16) & 0xff), state, chars, 0);
+        ch = (BYTE)chars[0];
     }
-    WORD chars[2];
-    int count = ToAscii((UINT)msg->wParam, (UINT)((msg->lParam >> 16) & 0xff), state, chars, 0);
     if (count == 1) {
         post_to_queue(GetCurrentThreadId(), msg->hwnd,
                       msg->message == WM_SYSKEYDOWN ? WM_SYSCHAR : WM_CHAR,
-                      (BYTE)chars[0], msg->lParam);
+                      ch, msg->lParam);
         return TRUE;
     }
     return FALSE;
