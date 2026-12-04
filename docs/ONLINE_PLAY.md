@@ -1,20 +1,21 @@
 # Online play (enhanced netcode)
 
 rr95 can race Mano-à-Mano over the internet through **Oldkid.net Online Play** (okplay), with fixes that make the
-other riders move smoothly at internet delays. It is optional: with it off, rr95's network play is the original game's.
+other riders move smoothly at internet delays. It is optional: without `okplay.dll`, or with it switched off, rr95's network
+play is the original game's.
 
 ## Turn it on
 
-1. Put `okplay.dll` (okplay v0.8.9 / okplay.dll 0.3.17 or newer, with the game API) beside `rr95.exe`:
+Put `okplay.dll` (okplay v0.8.9 / okplay.dll 0.3.17 or newer, with the game API) beside `rr95.exe`:
    `python scripts/build.py --config Release --with-okplay` does it when you build, or download
    [okplay.dll](https://github.com/Patrick-Working/okplay/releases/latest/download/okplay.dll) (also in the
    [oldkid.net](https://oldkid.net/aoe2net/) download's `rr95` folder), or build it from
    [okplay's source](https://github.com/Patrick-Working/okplay) - steps in the [README](../README.md#online-play-build-with-okplay).
    An `okplay.ini` beside it is optional.
-2. In the game: **Restroom > Options > Online Play > Enhanced**. (Or `enhanced_netcode = true` under
-   `[Multiplayer]` in `rr95.ini` - see the [settings guide](SETTINGS.md).)
 
-**Enhanced** is greyed out while `okplay.dll` is missing. Switching back to **Original** takes effect straight away.
+That's all: **Restroom > Options > Online Play** is **Enhanced** by default. **Original** switches it off (and back
+to the game's Modem, TCP/IP and IP/X) straight away; `enhanced_netcode` under `[Multiplayer]` in `rr95.ini` is the same
+setting ([settings guide](SETTINGS.md)). Without `okplay.dll` the row shows Original and Enhanced is greyed out.
 
 ## Race
 

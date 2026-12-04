@@ -86,7 +86,7 @@ python scripts/build.py --config Release --with-okplay
 
 That also downloads the pinned `okplay.dll` from [okplay's GitHub release](https://github.com/Patrick-Working/okplay/releases),
 checks its SHA-256 and puts it beside `build\release\bin\rr95.exe` (`python scripts/get_okplay.py` does just
-that step). You're ready for step 4.
+that step). That's all - see step 4.
 
 **2. Or get `okplay.dll` yourself.** Any okplay with the game API works (okplay v0.8.9 / okplay.dll 0.3.17 or newer):
 
@@ -105,8 +105,8 @@ that step). You're ready for step 4.
 **3. Put it beside rr95.** Copy `okplay.dll` into the folder with `rr95.exe`. An `okplay.ini` beside it is
 optional (every setting has a default); okplay's settings are listed in [docs/ONLINE_PLAY.md](docs/ONLINE_PLAY.md).
 
-**4. Turn it on.** In the game: **Restroom > Options > Online Play > Enhanced** (greyed out while `okplay.dll` is
-missing). Then **Mano-à-Mano > Host** or **Join** shows **Oldkid.net Online** and **Oldkid.net LAN**. Hosts can set
+**4. Race.** With `okplay.dll` there, online play is on: **Mano-à-Mano > Host** or **Join** shows **Oldkid.net
+Online** and **Oldkid.net LAN** (**Restroom > Options > Online Play > Original** switches it off). Hosts can set
 a password; everything is typed in the game, with keyboard or controller. More in
 [docs/ONLINE_PLAY.md](docs/ONLINE_PLAY.md).
 

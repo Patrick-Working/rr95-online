@@ -69,7 +69,7 @@ static bool load(void)
     strcpy(slash + 1, "okplay.dll");
     dll = LoadLibraryExA(path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);   /* (not LoadLibraryA: rr95's shim loads that as resources) */
     if (!dll) {
-        shim_log("okplay: enhanced netcode is on but okplay.dll is not beside rr95.exe - original netcode");
+        shim_log("okplay: no okplay.dll beside rr95.exe - original netcode");
         return false;
     }
     GET(version, "okplay_api_version");
@@ -110,12 +110,13 @@ bool rr95_okplay_startup(RRSettings *settings)
 {
     store = settings;
     enabled = false;
-    if (!rr_feature_flag_load(settings, "RR95EnhancedNetcode", &enabled)) return false;
+    /* on by default: okplay.dll beside rr95.exe is all it takes (without it, the original netcode) */
+    if (!rr_feature_flag_load_default(settings, "RR95EnhancedNetcode", true, &enabled)) return false;
     if (enabled) load();
     return true;
 }
 
-bool rr95_okplay_enabled(void) { return enabled; }
+bool rr95_okplay_enabled(void) { return enabled && dll; }   /* (no usable okplay.dll: Options shows Original) */
 
 bool rr95_okplay_select(bool value)
 {
