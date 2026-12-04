@@ -51,6 +51,7 @@ static struct {
     const char *message_button;      /* the message's button: Cancel, or OK for a notice */
     /* enhanced netcode (okplay.c): a password typed in the game's own panel, and okplay's notices */
     char password[32];
+    size_t limit;                    /* the typed text's size with its NUL (a name: 20, the game's) */
     char prompt[192];
     bool password_ok, password_in_message;
     uint32_t password_address;       /* the room a join password is for (network order) */
@@ -450,8 +451,21 @@ static void draw_list(void)
         for (int c = 0; c < RR95_LAN_COLUMNS; ++c) {
             char buffer[96];
             uint32_t ink = !joinable ? FAINT : c ? 0xffd8d8e0u : WHITE;
-            text(rr95_lan_cell(race, c, g_pLocaleStrings, buffer, sizeof buffer), edges[c] + cell, y,
-                 edges[c + 1] - cell, y + row_h - U(3), c ? FONT_REGULAR : FONT_BOLD, U(18), ink,
+            const char *cell_text = rr95_lan_cell(race, c, g_pLocaleStrings, buffer, sizeof buffer);
+            int right = edges[c + 1] - cell;
+            /* okplay marks a locked game " (pw)" at the end of the host's name: keep the marker in view when a long
+             * name is cut short (the name gets the ellipsis, not the marker) */
+            size_t length = strlen(cell_text);
+            if (!c && length > 5 && !strcmp(cell_text + length - 5, " (pw)")) {
+                int mark_w = text_width("(pw)", FONT_REGULAR, U(16));
+                text("(pw)", right - mark_w, y, right, y + row_h - U(3), FONT_REGULAR, U(16), joinable ? YELLOW : FAINT,
+                     DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+                if (cell_text != buffer) snprintf(buffer, sizeof buffer, "%s", cell_text);   /* (no overlap) */
+                buffer[length - 5 < sizeof buffer ? length - 5 : sizeof buffer - 1] = 0;
+                cell_text = buffer;
+                right -= mark_w + U(6);
+            }
+            text(cell_text, edges[c] + cell, y, right, y + row_h - U(3), c ? FONT_REGULAR : FONT_BOLD, U(18), ink,
                  column_align[c] | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         }
     }
@@ -662,7 +676,7 @@ static void type_char(unsigned char c)
 {
     if (state.panel != PANEL_PASSWORD || c < 32 || c == 127) return;
     size_t length = strlen(state.password);
-    if (length + 1 >= sizeof state.password) return;
+    if (length + 1 >= state.limit) return;
     state.password[length] = (char)c;
     state.password[length + 1] = 0;
     changed();
@@ -747,7 +761,7 @@ static void sync_mode(void)
 
 static void osk_press(void)
 {
-    if (rr95_osk_press(&state.osk, state.password, sizeof state.password) == RR95_OSK_DONE) confirm();
+    if (rr95_osk_press(&state.osk, state.password, state.limit) == RR95_OSK_DONE) confirm();
     changed();
 }
 
@@ -1112,21 +1126,33 @@ int rr95_lan_message_box(const unsigned char *buffer)
     return state.message_result;
 }
 
-bool rr95_lan_password_box(const char *prompt, char *out, size_t bytes)
+/* a line typed in the game's own panel: a password, or a player name (what = for the log) */
+static bool text_box(const char *prompt, char *out, size_t bytes, const char *what)
 {
     if (!available() || !out || bytes < 2) return false;
     snprintf(state.prompt, sizeof state.prompt, "%s", prompt ? prompt : "");
+    state.limit = bytes < sizeof state.password ? bytes : sizeof state.password;
     state.password[0] = 0;
     state.password_in_message = false;
     state.password_ok = false;
     rr95_osk_reset(&state.osk);
     state.panel = PANEL_PASSWORD;
-    shim_log("lan lobby: asking for a password");
+    shim_log("lan lobby: asking for %s", what);
     run();
     snprintf(out, bytes, "%s", state.password_ok ? state.password : "");
     SecureZeroMemory(state.password, sizeof state.password);
     state.panel = PANEL_NONE;
     return state.password_ok;
+}
+
+bool rr95_lan_password_box(const char *prompt, char *out, size_t bytes)
+{
+    return text_box(prompt, out, bytes, "a password");
+}
+
+bool rr95_lan_name_box(const char *prompt, char *out, size_t bytes)
+{
+    return text_box(prompt, out, bytes, "a player name");
 }
 
 bool rr95_lan_notice(const char *text)

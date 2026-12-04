@@ -182,6 +182,30 @@ int rr95_okplay_focus(int transport_row)
     return mode == OKPLAY_MODE_ONLINE ? RR95_OKPLAY_ROW_ONLINE : mode == OKPLAY_MODE_LAN ? RR95_OKPLAY_ROW_LAN : last_row;
 }
 
+extern BYTE g_abLocalPlayer[32], g_bUnsavedChanges;
+enum { NAME_BYTES = 20 };   /* (the game's Player Name: 19 characters) */
+
+/* Oldkid.net Online without a Player Name: the game would show this computer's name to everyone, so ask for a name
+ * first (empty or Cancel keeps the game's own fallback). Saved like Restroom > Player Name. */
+static void ask_name(void)
+{
+    char *name = (char *)g_abLocalPlayer + PLAYER_NAME;
+    if (name[0]) return;
+    char typed[NAME_BYTES];
+    if (!rr95_lan_name_box(rr_display_text(RR_TEXT_ONLINE_NAME), typed, sizeof typed) || !typed[0]) {
+        shim_log("okplay: no player name - the game uses this computer's name");
+        return;
+    }
+    snprintf(name, NAME_BYTES, "%s", typed);
+    HKEY key;
+    if (!RegOpenKeyExA(HKEY_LOCAL_MACHINE, "SOFTWARE\\Electronic Arts\\RoadRash 95", 0, KEY_ALL_ACCESS, &key)) {
+        RegSetValueExA(key, "Name", 0, REG_SZ, (const BYTE *)name, (DWORD)strlen(name) + 1);
+        RegCloseKey(key);
+    }
+    g_bUnsavedChanges = 1;
+    shim_log("okplay: player name set for online races");
+}
+
 int rr95_okplay_pick(int row)
 {
     if (!on()) return row;
@@ -192,6 +216,7 @@ int rr95_okplay_pick(int row)
     if (picked == OKPLAY_MODE_ORIGINAL) last_row = row;
     shim_log("okplay: connection menu - %s", picked == OKPLAY_MODE_ONLINE ? "Oldkid.net Online" :
              picked == OKPLAY_MODE_LAN ? "Oldkid.net LAN" : "the game's own");
+    if (picked == OKPLAY_MODE_ONLINE) ask_name();
     return picked == OKPLAY_MODE_ORIGINAL ? row : 2;   /* the Oldkid.net rows run over the game's TCP/IP */
 }
 

@@ -21,6 +21,11 @@ In **Mano-à-Mano**, Host or Join, the connection menu has two more rows:
 Everything else is the game's own Mano-à-Mano: pick a level, cars and A.I. bikers, then everyone signs up for a race
 on the Bulletin Board.
 
+**Your name.** Other players see your **Restroom > Player Name**. If it is empty when you pick **Oldkid.net
+Online**, rr95 asks for one first (keyboard or controller), so the public race list doesn't show your computer's
+name. Leave it empty or cancel to keep the game's own behaviour (the computer's name). It is saved like Player Name
+(`name` in `rr95.ini`).
+
 **Passwords.** When you host on an Oldkid.net row, rr95 asks for an optional password (leave it empty for an open
 game). Locked games are marked in the race list. Joining one asks for the password, and rr95 checks it with the host
 before the game joins, so a wrong password just asks again. With a controller, an on-screen keyboard
